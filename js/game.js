@@ -129,7 +129,7 @@
     const callIds = new Set(st.calls.map((c) => c.id));
     const STATES = ['avail', 'patrol', 'stop', 'transport', 'break', 'enroute', 'onscene', 'returning', 'oos', 'down'];
     st.units = (st.units || []).filter((u) => u && TYPES[u.type]);
-    for (const u of st.units) if (S.CERTS[u.type]) { u.certs = [u.type]; u.type = 'patrol'; }
+    for (const u of st.units) if (S.CERTS[u.type]) { u.certs = [u.type]; u.type = S.CERTS[u.type].base; }
     for (const u of st.units) {
       if (!STMAP[u.st] || !st.stations[u.st]) u.st = 'davis';
       if (!isFinite(u.x) || !isFinite(u.y)) { u.x = STMAP[u.st].x; u.y = STMAP[u.st].y; }
@@ -232,10 +232,14 @@
   S.capsOf = (u) => (u.certs && u.certs.length ? TYPES[u.type].caps.concat(u.certs) : TYPES[u.type].caps);
   S.hasCert = (u, c) => !!(u.certs && u.certs.includes(c));
   S.typeCount = (sid, type) => S.st.units.filter((u) => u.st === sid && (u.type === type || S.hasCert(u, type))).length;
-  S.certCandidates = (sid) => S.st.units.filter((u) => u.st === sid && u.type === 'patrol' && !(u.certs && u.certs.length) && S.isAvail(u));
+  // patrol certifications are trained at a station; SEB ones anywhere on the county team
+  S.certCandidates = (sid, cert) => {
+    const base = (S.CERTS[cert || 'k9'] || {}).base || 'patrol';
+    return S.st.units.filter((u) => u.type === base && (TYPES[base].team || u.st === sid) && !(u.certs && u.certs.length) && (S.isAvail(u) || (TYPES[base].standby && u.state !== 'down' && u.state !== 'enroute' && u.state !== 'onscene')));
+  };
   S.certify = function (uid, cert) {
     const st = S.st, u = S.unitById(uid), C = S.CERTS[cert], t = TYPES[cert];
-    if (!u || !C || u.type !== 'patrol' || (u.certs && u.certs.length) || !S.isAvail(u)) return false;
+    if (!u || !C || u.type !== C.base || (u.certs && u.certs.length) || !S.certCandidates(u.st, cert).includes(u)) return false;
     const cost = S.unitCost(cert, u.st);
     if (st.rank < t.rank || st.money < cost || S.typeFull(u.st, cert)) return false;
     st.money -= cost;
@@ -438,7 +442,7 @@
   };
   S.canSend = function (u, call) {
     if (!S.UNIT_TYPES[u.type].standby) return true;
-    return !!(call.req.seb || call.bonus.includes('seb'));
+    return !!(call.req.seb || call.bonus.includes('seb') || (S.hasCert(u, 'bomb') && (call.req.bomb || call.bonus.includes('bomb'))));
   };
   S.isAvail = (u) => u.state === 'avail' || u.state === 'returning' || u.state === 'patrol' || u.state === 'stop';
   S.getCall = (id) => S.st.calls.find((c) => c.id === id);

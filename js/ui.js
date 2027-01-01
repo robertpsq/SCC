@@ -364,11 +364,11 @@
         if (S.CERTS[key]) {
           // certification instead of a separate unit
           const C = S.CERTS[key], cost = S.unitCost(key, sid), rankOk = st.rank >= t.rank;
-          const cands = S.certCandidates(sid), full = S.typeFull(sid, key);
+          const cands = S.certCandidates(sid, key), full = S.typeFull(sid, key), baseN = C.base === 'seb' ? 'SEB operators free (county-wide)' : 'Uncertified patrol cars free here';
           const ok = rankOk && st.money >= cost && cands.length && !full;
           body += `<div class="card ${rankOk ? '' : 'locked'}"><h3><span>${C.name}</span><span class="chips">${capChip(key)} <small style="color:var(--gold)">CERTIFICATION</small></span></h3><div class="d">${C.desc}</div>
-            <div class="meta"><span>Extra upkeep ${money(C.upkeep)}/hr</span><span>Here: <b style="color:${full ? 'var(--p1)' : 'var(--text)'}">${S.typeCount(sid, key)}/${S.typeCap(key)}</b></span></div>
-            <div class="meta"><span>Uncertified patrol cars free here</span><span style="color:${cands.length ? 'var(--green)' : 'var(--p1)'}">${cands.length}</span></div>
+            <div class="meta"><span>Extra upkeep ${money(C.upkeep)}/hr</span><span>${C.base === 'seb' ? `County: ${S.st.units.filter((x) => S.hasCert(x, key)).length}` : `Here: <b style="color:${full ? 'var(--p1)' : 'var(--text)'}">${S.typeCount(sid, key)}/${S.typeCap(key)}</b>`}</span></div>
+            <div class="meta"><span>${baseN}</span><span style="color:${cands.length ? 'var(--green)' : 'var(--p1)'}">${cands.length}</span></div>
             <button class="buy" data-act="certify" data-id="${key}" ${ok ? '' : 'disabled'}>${!rankOk ? 'Requires ' + R[t.rank].name : full ? 'LIMIT REACHED HERE' : 'CERTIFY A DEPUTY ' + money(cost)}</button></div>`;
           continue;
         }
@@ -573,7 +573,7 @@
       <h4>PATROL</h4><p>Units that aren't on a call patrol their area. They make traffic stops, write tickets, make arrests and serve warrants, all of which earn money. They stay available, so a call just ends the stop. Arrests tie the unit up for a <b>10-15</b> transport to the station. Upgrade patrol in <b>HQ › Patrol Enforcement</b>.</p>
       <h4>SHARING UNITS</h4><p>Every unit can answer calls anywhere in your jurisdiction. If West LS has no detective, CAD sends the one from South LS. When deputies on scene request a K-9, air unit or detective, they wait for it while it's en route.</p>
       <h4>PARTNERS &amp; FATIGUE</h4><p>Give patrol cars a <b>second deputy</b> (HQ › Fleet). Two-deputy units do better on calls, arrests and warrants, get hurt less and tire more slowly, but cost 1.6× the payroll. Priority 1 and 2 calls are answered Code (lights &amp; siren: faster, small collision risk), routine calls normally. Tired deputies (the fatigue bar next to each unit) take a <b>10-7</b> break at their station.</p>
-      <h4>GROWING THE DEPARTMENT</h4><p>Open <b>HQ</b> (<kbd>H</kbd>). Hire patrol deputies, then <b>train them into specialists</b>: Traffic, Detectives, Aero, SPT, SAR and SEB. Patrol deputies can also earn a <b>K-9</b> or <b>MET certification</b>: they stay on station patrol but can cover those calls. Arson/Explosives techs come from SEB. SEB stays on standby for tactical calls only. Buy equipment and qualifications for each class and sign contracts to expand from Davis across the county to Paleto Bay.</p>
+      <h4>GROWING THE DEPARTMENT</h4><p>Open <b>HQ</b> (<kbd>H</kbd>). Hire patrol deputies, then <b>train them into specialists</b>: Traffic, Detectives, Aero, SPT and SEB. Patrol deputies can also earn a <b>K-9</b>, <b>MET</b> or <b>Search &amp; Rescue certification</b>: they stay on station patrol but can cover those calls. SEB operators can be certified in <b>Arson/Explosives</b>. SEB stays on standby for tactical calls only. Buy equipment and qualifications for each class and sign contracts to expand from Davis across the county to Paleto Bay.</p>
       <h4>PRESTIGE</h4><p>Each area you open gets its own <b>Field Sergeant</b>, chosen by you. At <b>${S.RANKS[S.PRESTIGE_RANK].name}</b> you can retire the watch for <b>Challenge Coins</b>, which buy permanent perks.</p>
       <h4>RADIO</h4><p>The radio shows every transmission and a live board of committed units. Deputies use 10-codes: <b>10-4</b> acknowledged, <b>10-97</b> on scene, <b>10-15</b> prisoner in custody, <b>10-98</b> finished, <b>10-19</b> returning, <b>10-8</b> in service, <b>10-7</b> out of service. Listen for <b style="color:var(--p1)">997</b> (urgent backup), <b style="color:var(--p1)">998</b> (deputy in a shootout) and <b style="color:var(--p1)">999</b> (all units respond). Press <kbd>C</kbd> for the full code list.</p>
       <h4>KEYS</h4><p><kbd>Space</kbd> pause · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> speed · <kbd>Tab</kbd> next call · <kbd>Esc</kbd> deselect/menu · <kbd>H</kbd> HQ · <kbd>C</kbd> codes · <kbd>F</kbd> fit map · mouse wheel zoom, drag to pan</p>
@@ -651,7 +651,7 @@
       case 'sell': S.sellUnit(+id); hq = true; break;
       case 'partner': if (S.addPartner(+id)) S.audio.play('buy'); hq = true; break;
       case 'unpartner': S.removePartner(+id); hq = true; break;
-      case 'certify': { const c = S.certCandidates(U.hqStation); if (c.length) S.certify(c[0].id, id); hq = true; break; }
+      case 'certify': { const c = S.certCandidates(U.hqStation, id); if (c.length) S.certify(c[0].id, id); hq = true; break; }
       case 'classUp': S.buyClassUp(U.equipType, id); hq = true; break;
       case 'upgrade': S.buyUpgrade(id); hq = true; break;
       case 'req': if (S.requisition(id)) { S.audio.play('buy'); U.toast('REQUISITION APPROVED', S.REQUISITIONS.find((r) => r.id === id).name, 'good'); } hq = true; break;

@@ -186,7 +186,7 @@
       if (!owned && !st.zones[s.zone]) continue;
       const [sx, sy] = toScreen(s.x, s.y);
       star(sx, sy, owned ? 9 : 7, owned ? '#f2c14e' : 'rgba(242,193,78,0.25)', owned);
-      if (cam.z > 1.1 || !owned) label(owned ? s.name : s.name + ' (available)', sx, sy - 15, owned ? 'rgba(242,193,78,0.85)' : 'rgba(242,193,78,0.4)', 10, 0.5);
+      if (cam.z > 1.1 || (!owned && cam.z > 0.8)) label(owned ? s.name : s.name + ' (available)', sx, sy - 15, owned ? 'rgba(242,193,78,0.85)' : 'rgba(242,193,78,0.4)', 10, 0.5);
     }
 
     const selC = S.ui.selCall;
@@ -343,19 +343,31 @@
   }
   // ---------- terrain ----------
   let TP = null;
-  const COVER_COL = { forest: '#0f2019', scrub: '#15201b', desert: '#27231a', farm: '#1c2417', sand: '#3a3322', park: '#11291d', tarmac: '#1a1f27', industry: '#161c24' };
-  const FIELD_COL = ['#223019', '#2c2b19', '#1d2a1b', '#302818'];
+  const COVER_COL = { forest: '#12271d', scrub: '#19251f', desert: '#2d291e', farm: '#1e2819', sand: '#3e3727', park: '#15331f', tarmac: '#1b2129', industry: '#19202a' };
+  const FIELD_COL = ['#243319', '#302e1a', '#1f2d1c', '#342b19'];
+  function rrect(P, cx, cy, w, h, a) {
+    const c = Math.cos(a), s = Math.sin(a), hw = w / 2, hh = h / 2;
+    const pts = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]];
+    pts.forEach(([dx, dy], i) => { const x = cx + dx * c - dy * s, y = cy + dx * s + dy * c; i ? P.lineTo(x, y) : P.moveTo(x, y); });
+    P.closePath();
+  }
   function buildTerrainPaths() {
     const T = S.terrain; T.build();
     const poly = (p) => { const q = new Path2D(); p.forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); q.closePath(); return q; };
-    TP = { coast: poly(T.coast), cover: {}, dots: {}, fields: FIELD_COL.map(() => new Path2D()), bLow: new Path2D(), bHigh: new Path2D(), bTown: new Path2D(), zones: {}, runway: new Path2D(), cont: new Path2D(), rivers: [], lakes: new Path2D() };
+    TP = { coast: poly(T.coast), cover: {}, dots: {}, fields: FIELD_COL.map(() => new Path2D()), bLow: new Path2D(), bHigh: new Path2D(), bTown: new Path2D(), bShadow: new Path2D(), bRoof: new Path2D(), zones: {}, runway: new Path2D(), cont: new Path2D(), rivers: [], lakes: new Path2D(), urban: new Path2D(), minor: new Path2D() };
     for (const c of T.COVER) { if (!TP.cover[c.k]) TP.cover[c.k] = new Path2D(); TP.cover[c.k].addPath(poly(c.pts)); }
-    for (const k in T.dots) { const p = new Path2D(); for (const [x, y, r] of T.dots[k]) p.rect(x - r / 2, y - r / 2, r, r); TP.dots[k] = p; }
+    for (const k in T.dots) { const p = new Path2D(); for (const [x, y, r] of T.dots[k]) { p.moveTo(x + r / 2, y); p.arc(x, y, r / 2, 0, Math.PI * 2); } TP.dots[k] = p; }
     for (const [x, y, w, h, c] of T.fields) TP.fields[c].rect(x, y, w - 1, h - 1);
-    for (const [x, y, w, h] of T.buildings.low) TP.bLow.rect(x, y, w, h);
-    for (const [x, y, w, h] of T.buildings.high) TP.bHigh.rect(x, y, w, h);
-    for (const [x, y, w, h] of T.buildings.town) TP.bTown.rect(x, y, w, h);
-    for (const z of S.ZONES) TP.zones[z.id] = poly(z.poly);
+    for (const [x, y, w, h, a] of T.buildings.low) rrect(TP.bLow, x, y, w, h, a);
+    for (const [x, y, w, h, a] of T.buildings.town) rrect(TP.bTown, x, y, w, h, a);
+    for (const [x, y, w, h, a, lv] of T.buildings.high) {
+      rrect(TP.bShadow, x + lv * 0.9, y + lv * 0.9, w, h, a);
+      rrect(TP.bHigh, x, y, w, h, a);
+      rrect(TP.bRoof, x - 0.25, y - 0.25, w * 0.55, h * 0.55, a);
+    }
+    for (const [ax, ay, bx, by] of T.minor) { TP.minor.moveTo(ax, ay); TP.minor.lineTo(bx, by); }
+    for (const z of S.ZONES) { TP.zones[z.id] = poly(z.poly); if (!z.rural) TP.urban.addPath(TP.zones[z.id]); }
+    for (const [x0, y0, x1, y1] of S.BLOCKS) if (x1 - x0 < 130 && S.zoneAt((x0 + x1) / 2, (y0 + y1) / 2) && S.zoneAt((x0 + x1) / 2, (y0 + y1) / 2).rural) TP.urban.rect(x0 - 4, y0 - 4, x1 - x0 + 8, y1 - y0 + 8);
     for (const [x1, y1, x2, y2] of T.RUNWAYS) { TP.runway.moveTo(x1, y1); TP.runway.lineTo(x2, y2); }
     for (const pk of T.PEAKS) for (let i = 1; i <= pk.n; i++) {
       for (let a = 0; a <= 36; a++) {
@@ -374,72 +386,109 @@
     if (!TP) buildTerrainPaths();
     const T = S.terrain, px = 1 / cam.z;
     ctx.save(); worldTransform();
-    // coastline glow, surf line, sand edge and land
-    ctx.save(); ctx.shadowColor = 'rgba(60,160,220,0.35)'; ctx.shadowBlur = 22 * dpr; ctx.fillStyle = '#121c26'; ctx.fill(TP.coast); ctx.restore();
-    ctx.strokeStyle = 'rgba(120,190,230,0.22)'; ctx.lineWidth = 7 * px; ctx.stroke(TP.coast);
-    ctx.strokeStyle = '#3a3322'; ctx.lineWidth = Math.max(2.2, 3 * Math.min(cam.z, 2)) * px; ctx.stroke(TP.coast);
-    ctx.fillStyle = '#121c26'; ctx.fill(TP.coast);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    // ocean shelf: lighter shallows near the coast fading out to deep water
+    ctx.save(); ctx.shadowColor = 'rgba(40,140,210,0.35)'; ctx.shadowBlur = 30 * dpr; ctx.fillStyle = '#0c1a27'; ctx.fill(TP.coast); ctx.restore();
+    [[70, 'rgba(20,70,110,0.10)'], [42, 'rgba(25,90,135,0.12)'], [22, 'rgba(35,110,160,0.16)'], [10, 'rgba(60,150,200,0.2)']].forEach(([w, c]) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke(TP.coast); });
+    ctx.fillStyle = '#18212b'; ctx.fill(TP.coast);
     ctx.save(); ctx.clip(TP.coast);
+    // beaches: a sand strip inside the coastline
+    ctx.strokeStyle = '#4a412c'; ctx.lineWidth = 5; ctx.stroke(TP.coast);
     for (const k in TP.cover) { ctx.fillStyle = COVER_COL[k]; ctx.fill(TP.cover[k]); }
     FIELD_COL.forEach((c, i) => { ctx.fillStyle = c; ctx.fill(TP.fields[i]); });
+    // city fabric: blocks read as blocks, streets carve through them
+    ctx.fillStyle = 'rgba(32,44,60,0.55)'; ctx.fill(TP.urban);
+    for (const k of ['park', 'tarmac']) if (TP.cover[k]) { ctx.fillStyle = COVER_COL[k]; ctx.fill(TP.cover[k]); }
+    // hillshade: lit from the north-west
+    for (const pk of T.PEAKS) {
+      const r = pk.r * 1.15;
+      let g = ctx.createRadialGradient(pk.x - r * 0.3, pk.y - r * 0.3, 0, pk.x - r * 0.3, pk.y - r * 0.3, r);
+      g.addColorStop(0, 'rgba(210,220,190,0.10)'); g.addColorStop(1, 'rgba(210,220,190,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(pk.x, pk.y, r, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+      g = ctx.createRadialGradient(pk.x + r * 0.35, pk.y + r * 0.35, 0, pk.x + r * 0.35, pk.y + r * 0.35, r);
+      g.addColorStop(0, 'rgba(0,0,0,0.28)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(pk.x, pk.y, r, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+    }
     if (cam.z > 0.9) {
       ctx.globalAlpha = Math.min(1, (cam.z - 0.9) * 2);
-      ctx.fillStyle = '#183021'; ctx.fill(TP.dots.forest);
-      ctx.fillStyle = '#1f2a1f'; ctx.fill(TP.dots.scrub);
-      ctx.fillStyle = '#342e1f'; ctx.fill(TP.dots.desert);
+      ctx.fillStyle = '#1a3524'; ctx.fill(TP.dots.forest);
+      ctx.fillStyle = '#22301f'; ctx.fill(TP.dots.scrub);
+      ctx.fillStyle = '#3a3322'; ctx.fill(TP.dots.desert);
       ctx.globalAlpha = 1;
     }
-    // mountain contours
-    ctx.strokeStyle = 'rgba(190,210,170,0.09)'; ctx.lineWidth = px; ctx.stroke(TP.cont);
+    ctx.strokeStyle = 'rgba(200,215,175,0.11)'; ctx.lineWidth = px; ctx.stroke(TP.cont);
     // rivers & lakes
     for (const { p, r } of TP.rivers) {
-      ctx.strokeStyle = r.concrete ? '#22303c' : '#0a2136'; ctx.lineWidth = (r.w + 2) * px * Math.max(1, cam.z * 0.6); ctx.stroke(p);
-      ctx.strokeStyle = r.concrete ? '#0f2a40' : '#0c2a45'; ctx.lineWidth = r.w * px * Math.max(1, cam.z * 0.6) * 0.6; ctx.stroke(p);
+      ctx.strokeStyle = r.concrete ? '#26323e' : '#0b2438'; ctx.lineWidth = Math.max(r.w + 2, 2.5 * px); ctx.stroke(p);
+      ctx.strokeStyle = r.concrete ? '#12304a' : '#123a5c'; ctx.lineWidth = Math.max(r.w * 0.8, 1.4 * px); ctx.stroke(p);
     }
-    ctx.fillStyle = '#081b2f'; ctx.fill(TP.lakes); ctx.strokeStyle = 'rgba(80,160,215,0.4)'; ctx.lineWidth = 1.1 * px; ctx.stroke(TP.lakes);
+    ctx.fillStyle = '#0b2035'; ctx.fill(TP.lakes);
+    ctx.strokeStyle = 'rgba(90,170,220,0.45)'; ctx.lineWidth = 1.2 * px; ctx.stroke(TP.lakes);
+    // surf line
+    if (cam.z > 1.1) { ctx.strokeStyle = `rgba(190,225,245,${Math.min(0.3, (cam.z - 1.1) * 0.3)})`; ctx.lineWidth = 0.5; ctx.stroke(TP.coast); }
     // runways
-    ctx.strokeStyle = '#2a313b'; ctx.lineWidth = 5; ctx.lineCap = 'butt'; ctx.stroke(TP.runway);
-    if (cam.z > 1.4) { ctx.strokeStyle = 'rgba(230,235,240,0.55)'; ctx.lineWidth = 0.35; ctx.setLineDash([3, 3]); ctx.stroke(TP.runway); ctx.setLineDash([]); }
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = '#0b0f14'; ctx.lineWidth = 6.2; ctx.stroke(TP.runway);
+    ctx.strokeStyle = '#2b323c'; ctx.lineWidth = 5; ctx.stroke(TP.runway);
+    if (cam.z > 1.3) { ctx.strokeStyle = 'rgba(235,240,245,0.6)'; ctx.lineWidth = 0.35; ctx.setLineDash([3, 3]); ctx.stroke(TP.runway); ctx.setLineDash([]); }
+    ctx.lineCap = 'round';
     // port containers
-    if (cam.z > 1.6) {
+    if (cam.z > 1.5) {
       const [x0, y0, x1, y1] = T.PORT;
-      const cc = ['#5b3a2a', '#2c4a63', '#52572a', '#6b2f33'];
-      for (let y = y0; y < y1; y += 4.5) for (let x = x0; x < x1; x += 9) { ctx.fillStyle = cc[((x * 7 + y * 3) | 0) % 4]; ctx.fillRect(x, y, 7.5, 3); }
+      const cc = ['#6b4330', '#2f5572', '#5d6330', '#7a3539', '#8a7a3a'];
+      for (let y = y0; y < y1; y += 4.5) for (let x = x0; x < x1; x += 9) { if (!T.onLand(x + 4, y + 1.5)) continue; ctx.fillStyle = cc[((x * 7 + y * 3) | 0) % 5]; ctx.fillRect(x, y, 7.5, 3); }
     }
-    // buildings
-    if (cam.z > 0.75) {
-      ctx.globalAlpha = Math.min(1, (cam.z - 0.75) * 1.6);
-      ctx.fillStyle = '#1b2a3a'; ctx.fill(TP.bLow); ctx.fill(TP.bTown);
-      ctx.fillStyle = '#243649'; ctx.fill(TP.bHigh);
-      if (cam.z > 2.2) { ctx.strokeStyle = 'rgba(120,160,200,0.18)'; ctx.lineWidth = 0.3; ctx.stroke(TP.bHigh); }
-      ctx.globalAlpha = 1;
+    ctx.restore();
+    ctx.restore();
+    drawBuildings();
+    drawZoneOverlay(st);
+  }
+  // buildings go on top of the roads' sidewalks
+  function drawBuildings() {
+    if (!TP || cam.z <= 0.7) return;
+    ctx.save(); worldTransform();
+    ctx.globalAlpha = Math.min(1, (cam.z - 0.7) * 1.6);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill(TP.bShadow);
+    ctx.fillStyle = '#243346'; ctx.fill(TP.bLow); ctx.fill(TP.bTown);
+    ctx.fillStyle = '#2e4259'; ctx.fill(TP.bHigh);
+    if (cam.z > 1.8) {
+      ctx.fillStyle = 'rgba(120,160,200,0.14)'; ctx.fill(TP.bRoof);
+      ctx.strokeStyle = 'rgba(10,16,24,0.7)'; ctx.lineWidth = 0.25; ctx.stroke(TP.bLow); ctx.stroke(TP.bTown);
+      ctx.strokeStyle = 'rgba(140,180,220,0.22)'; ctx.stroke(TP.bHigh);
     }
-    // jurisdiction overlay: unowned areas dimmed & hatched, owned areas outlined in gold
+    ctx.restore();
+  }
+  function drawZoneOverlay(st) {
+    const px = 1 / cam.z;
+    ctx.save(); worldTransform();
+    ctx.save(); ctx.clip(TP.coast);
     for (const z of S.ZONES) {
       const owned = st.zones[z.id];
-      if (!owned) { ctx.fillStyle = 'rgba(3,6,12,0.55)'; ctx.fill(TP.zones[z.id]); }
-      else {
-        // crime heat: calm areas barely tinted, rough areas glow red
-        const cr = S.crimeOf(z.id), wave = st.wave && st.wave.zone === z.id;
-        const a = cr < 35 ? 0.03 : 0.04 + ((cr - 35) / 65) * 0.2 + (wave ? 0.05 * (1 + Math.sin(performance.now() / 300)) : 0);
-        ctx.fillStyle = cr < 35 ? `rgba(62,224,143,${a})` : cr < 55 ? `rgba(242,193,78,${a})` : `rgba(239,68,68,${a})`;
-        ctx.fill(TP.zones[z.id]);
-      }
+      if (!owned) { ctx.fillStyle = 'rgba(3,6,12,0.55)'; ctx.fill(TP.zones[z.id]); continue; }
+      // crime: a soft tint plus a glow around the inside edge of the area
+      const cr = S.crimeOf(z.id), wave = st.wave && st.wave.zone === z.id;
+      if (cr < 35 && !wave) continue;
+      const rgb = cr < 55 ? '242,193,78' : '239,68,68';
+      const pulse = wave ? 0.5 + 0.5 * Math.sin(performance.now() / 350) : 0;
+      ctx.fillStyle = `rgba(${rgb},${0.015 + ((cr - 35) / 65) * 0.05 + pulse * 0.03})`; ctx.fill(TP.zones[z.id]);
+      ctx.save(); ctx.clip(TP.zones[z.id]);
+      ctx.strokeStyle = `rgba(${rgb},${0.12 + ((cr - 35) / 65) * 0.2 + pulse * 0.15})`; ctx.lineWidth = 14 * px; ctx.stroke(TP.zones[z.id]);
+      ctx.restore();
     }
     ctx.restore();
     for (const z of S.ZONES) {
       const owned = st.zones[z.id];
-      ctx.strokeStyle = owned ? 'rgba(242,193,78,0.32)' : 'rgba(110,140,170,0.22)';
+      ctx.strokeStyle = owned ? 'rgba(242,193,78,0.38)' : 'rgba(110,140,170,0.22)';
       ctx.lineWidth = (owned ? 1.6 : 1) * px;
       ctx.setLineDash(owned ? [] : [4 * px, 4 * px]); ctx.stroke(TP.zones[z.id]); ctx.setLineDash([]);
     }
     ctx.restore();
-    // labels for terrain features
+    const T = S.terrain;
     if (cam.z > 0.7) {
-      for (const pk of T.PEAKS) { const [sx, sy] = toScreen(pk.x, pk.y); if (sx > 0 && sy > 0 && sx < W && sy < H) label(pk.name, sx, sy + 3, 'rgba(190,200,175,0.32)', 9, 2); }
-      for (const w of S.WATER.concat(T.LAKES)) { if (w.rx < 15 && cam.z < 1.8) continue; const [sx, sy] = toScreen(w.x, w.y); label(w.name.toUpperCase(), sx, sy + 3, 'rgba(110,170,220,0.5)', 9, 2.5); }
+      for (const pk of T.PEAKS) { const [sx, sy] = toScreen(pk.x, pk.y); if (sx > 0 && sy > 0 && sx < W && sy < H) label(pk.name, sx, sy + 3, 'rgba(200,210,185,0.38)', 9, 2); }
+      for (const w of S.WATER.concat(T.LAKES)) { if (w.rx < 15 && cam.z < 1.8) continue; const [sx, sy] = toScreen(w.x, w.y); label(w.name.toUpperCase(), sx, sy + 3, 'rgba(120,180,230,0.55)', 9, 2.5); }
     }
-    if (cam.z > 1.3) for (const r of T.RIVERS) { const p = r.pts[Math.floor(r.pts.length / 2)]; const [sx, sy] = toScreen(p[0] + 8, p[1]); label(r.name, sx, sy, 'rgba(110,170,220,0.4)', 8, 2); }
+    if (cam.z > 1.3) for (const r of T.RIVERS) { const p = r.pts[Math.floor(r.pts.length / 2)]; const [sx, sy] = toScreen(p[0] + 8, p[1]); label(r.name, sx, sy, 'rgba(120,180,230,0.45)', 8, 2); }
   }
   function worldTransform() { ctx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * (W / 2 - cam.x * cam.z), dpr * (H / 2 - cam.y * cam.z)); }
   function drawRoads() {
@@ -449,27 +498,44 @@
     worldTransform();
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const px = 1 / cam.z;
-    // neighborhood side streets
-    if (cam.z > 0.9) { ctx.strokeStyle = 'rgba(90,120,160,0.16)'; ctx.lineWidth = Math.max(0.7, 1.6 * Math.min(cam.z, 3) * 0.5) * px; ctx.stroke(roadPaths[3]); }
-    // county roads: dirt/asphalt tone
-    ctx.strokeStyle = 'rgba(150,140,110,0.28)'; ctx.lineWidth = Math.max(1, 1.4 * Math.min(cam.z, 2.5)) * px; ctx.stroke(roadPaths[1]);
-    // city streets
-    ctx.strokeStyle = 'rgba(4,8,14,0.85)'; ctx.lineWidth = Math.max(2, 3.2 * Math.min(cam.z, 3) * 0.6) * px; ctx.stroke(roadPaths[0]);
-    ctx.strokeStyle = 'rgba(110,150,195,0.30)'; ctx.lineWidth = Math.max(0.8, 1.2 * Math.min(cam.z, 3) * 0.6) * px; ctx.stroke(roadPaths[0]);
-    // freeways: casing + glow + center line
-    ctx.strokeStyle = 'rgba(3,6,11,0.95)'; ctx.lineWidth = Math.max(4, 6 * Math.min(cam.z, 3) * 0.55) * px; ctx.stroke(roadPaths[2]);
-    ctx.strokeStyle = 'rgba(242,193,78,0.42)'; ctx.lineWidth = Math.max(2, 3 * Math.min(cam.z, 3) * 0.55) * px; ctx.stroke(roadPaths[2]);
-    if (cam.z > 1.6) { ctx.strokeStyle = 'rgba(10,14,20,0.9)'; ctx.setLineDash([4 * px, 5 * px]); ctx.lineWidth = px; ctx.stroke(roadPaths[2]); ctx.setLineDash([]); }
+    const w = (world, minPx) => Math.max(world, minPx * px);
+    const minorOn = TP && cam.z > 1.15;
+    // 1) casings (dark edges) for everything, so junctions merge cleanly
+    ctx.strokeStyle = '#080c12';
+    if (minorOn) { ctx.globalAlpha = Math.min(1, (cam.z - 1.15) * 2); ctx.lineWidth = w(1.5, 0.6); ctx.stroke(TP.minor); ctx.globalAlpha = 1; }
+    if (cam.z > 0.75) { ctx.lineWidth = w(2.2, 1.1); ctx.stroke(roadPaths[3]); }
+    ctx.lineWidth = w(2.7, 1.7); ctx.stroke(roadPaths[1]);
+    ctx.lineWidth = w(3.3, 2.4); ctx.stroke(roadPaths[0]);
+    ctx.lineWidth = w(5.4, 3.6); ctx.stroke(roadPaths[2]);
+    // 2) road surfaces
+    if (minorOn) { ctx.globalAlpha = Math.min(1, (cam.z - 1.15) * 2); ctx.strokeStyle = '#1f2a37'; ctx.lineWidth = w(0.9, 0.4); ctx.stroke(TP.minor); ctx.globalAlpha = 1; }
+    if (cam.z > 0.75) { ctx.strokeStyle = '#2b394a'; ctx.lineWidth = w(1.4, 0.7); ctx.stroke(roadPaths[3]); }
+    ctx.strokeStyle = '#564c38'; ctx.lineWidth = w(1.8, 1.0); ctx.stroke(roadPaths[1]);
+    ctx.strokeStyle = '#3b4f66'; ctx.lineWidth = w(2.3, 1.4); ctx.stroke(roadPaths[0]);
+    ctx.strokeStyle = '#8a6526'; ctx.lineWidth = w(4.2, 2.4); ctx.stroke(roadPaths[2]);
+    ctx.strokeStyle = '#c0913a'; ctx.lineWidth = w(3.0, 1.5); ctx.stroke(roadPaths[2]);
+    // 3) lane markings
+    if (cam.z > 1.4) {
+      ctx.globalAlpha = Math.min(1, (cam.z - 1.4) * 1.5);
+      ctx.strokeStyle = 'rgba(60,40,10,0.85)'; ctx.lineWidth = 0.35; ctx.setLineDash([2.5, 2.5]); ctx.stroke(roadPaths[2]);
+      if (cam.z > 2.6) { ctx.strokeStyle = 'rgba(230,200,120,0.35)'; ctx.lineWidth = 0.22; ctx.setLineDash([1.6, 2.2]); ctx.stroke(roadPaths[0]); }
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
     // rush-hour congestion tint (freeways red/amber, surface streets amber), pulsing gently
     const lv = S.trafficLevel ? S.trafficLevel() : 0;
     if (lv > 0.05) {
       const pulse = 0.85 + 0.15 * Math.sin(t * 2);
-      ctx.strokeStyle = `rgba(255,${Math.round(150 - 110 * lv)},60,${0.28 * lv * pulse})`; ctx.lineWidth = Math.max(1.6, 2.4 * Math.min(cam.z, 3) * 0.55) * px; ctx.stroke(roadPaths[2]);
-      ctx.strokeStyle = `rgba(255,180,70,${0.22 * lv * pulse})`; ctx.lineWidth = Math.max(1.2, 1.6 * Math.min(cam.z, 3) * 0.6) * px; ctx.stroke(roadPaths[0]);
+      ctx.strokeStyle = `rgba(255,${Math.round(150 - 110 * lv)},60,${0.32 * lv * pulse})`; ctx.lineWidth = w(2.6, 1.4); ctx.stroke(roadPaths[2]);
+      ctx.strokeStyle = `rgba(255,180,70,${0.2 * lv * pulse})`; ctx.lineWidth = w(1.6, 0.9); ctx.stroke(roadPaths[0]);
     }
     ctx.restore();
+    // neighbourhood names
+    if (cam.z > 1.25 && cam.z < 4.5 && S.HOODS) {
+      const a = Math.min(0.5, (cam.z - 1.25) * 0.6) * (cam.z > 3.6 ? (4.5 - cam.z) / 0.9 : 1);
+      for (const [n, x, y] of S.HOODS) { if (!S.st.zones[(S.zoneAt(x, y) || {}).id]) continue; const [sx, sy] = toScreen(x, y); if (sx > -60 && sy > 0 && sx < W + 60 && sy < H) label(n, sx, sy, `rgba(205,220,240,${a})`, 9, 2.2); }
+    }
     // street names along their longest stretch
-    if (cam.z > 2.4) {
+    if (cam.z > 2.2) {
       ctx.save();
       for (const r of S.STREETS) {
         if (r.k === 2) continue;

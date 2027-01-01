@@ -216,8 +216,10 @@ SCC.WAVES = [
 // Certifications: patrol deputies trained for K-9 or MET work stay station patrol cars
 // but can also cover those calls. One certification per car.
 SCC.CERTS = {
-  k9: { name: 'K-9 Handler', short: 'K9', upkeep: 20, desc: 'Deputy is paired with a patrol dog. The car stays on station patrol but can answer K-9 calls, track runners and run narcotics sweeps.' },
-  met: { name: 'Crisis Intervention (MET)', short: 'MET', upkeep: 15, desc: 'Deputy is trained for crisis calls and works with a county clinician. Stays on patrol but can answer 918 / mental health calls and do welfare checks.' },
+  k9: { name: 'K-9 Handler', short: 'K9', base: 'patrol', upkeep: 20, desc: 'Deputy is paired with a patrol dog. The car stays on station patrol but can answer K-9 calls, track runners and run narcotics sweeps.' },
+  met: { name: 'Crisis Intervention (MET)', short: 'MET', base: 'patrol', upkeep: 15, desc: 'Deputy is trained for crisis calls and works with a county clinician. Stays on patrol but can answer 918 / mental health calls and do welfare checks.' },
+  sar: { name: 'Search & Rescue', short: 'SAR', base: 'patrol', upkeep: 20, desc: 'Deputy is trained for mountain, desert and water rescue. Stays on patrol but can answer SAR calls (lost hikers, boats, crashes) and runs trail and shoreline patrols.' },
+  bomb: { name: 'Arson/Explosives (AED)', short: 'AED', base: 'seb', upkeep: 30, desc: 'An SEB operator trained as a bomb tech. Stays on the county-wide SEB team but can also handle suspicious packages, IEDs and arson calls.' },
 };
 SCC.UNIT_ORDER = ['patrol','motor','k9','met','det','air','spt','sar','seb','bomb'];
 

@@ -114,32 +114,74 @@ window.SCC = window.SCC || {};
         const key = cx + ',' + cy; if (!hash.has(key)) hash.set(key, []); hash.get(key).push([a, b, k]);
       }
     }
+    // alleys (visual only) also keep buildings off them
+    const mh = new Map();
+    for (const [ax, ay, bx, by] of T.minor) {
+      for (let cx = Math.floor(Math.min(ax, bx) / CELL) - 1; cx <= Math.floor(Math.max(ax, bx) / CELL) + 1; cx++) for (let cy = Math.floor(Math.min(ay, by) / CELL) - 1; cy <= Math.floor(Math.max(ay, by) / CELL) + 1; cy++) {
+        const key = cx + ',' + cy; if (!mh.has(key)) mh.set(key, []); mh.get(key).push([ax, ay, bx, by]);
+      }
+    }
+    const HALF = [3.4, 2.2, 4.4, 1.5]; // half road width + sidewalk by kind
     const clear = (x, y, r) => {
-      const l = hash.get(Math.floor(x / CELL) + ',' + Math.floor(y / CELL));
-      if (!l) return true;
-      for (const [a, b, k] of l) if (segDist(x, y, R.xs[a], R.ys[a], R.xs[b], R.ys[b]) < r + (k === 2 ? 3.5 : 1.6)) return false;
+      const key = Math.floor(x / CELL) + ',' + Math.floor(y / CELL);
+      const l = hash.get(key);
+      if (l) for (const [a, b, k] of l) if (segDist(x, y, R.xs[a], R.ys[a], R.xs[b], R.ys[b]) < r + HALF[k]) return false;
+      const m = mh.get(key);
+      if (m) for (const [ax, ay, bx, by] of m) if (segDist(x, y, ax, ay, bx, by) < r + 0.9) return false;
       return true;
+    };
+    // buildings face the nearest road
+    const angleAt = (x, y) => {
+      const l = hash.get(Math.floor(x / CELL) + ',' + Math.floor(y / CELL));
+      let best = 0, bd = Infinity;
+      if (l) for (const [a, b] of l) { const d = segDist(x, y, R.xs[a], R.ys[a], R.xs[b], R.ys[b]); if (d < bd) { bd = d; best = Math.atan2(R.ys[b] - R.ys[a], R.xs[b] - R.xs[a]); } }
+      return best;
     };
     const DOWNTOWN = [[455,988],[600,985],[625,1080],[600,1140],[470,1145]];
     const CITY = S.ZONES.filter((z) => !z.rural).map((z) => z.poly);
     const TOWNS = [[560, 150, 665, 240], [600, 655, 710, 730], [760, 505, 830, 575], [400, 695, 450, 745], [130, 925, 175, 965]];
     seed = 4242;
-    const avoid = (x, y) => T.COVER.some((c) => (c.k === 'tarmac' || c.k === 'park' || c.k === 'sand') && inPoly(x, y, c.pts)) || S.WATER.some((w) => ((x - w.x) / w.rx) ** 2 + ((y - w.y) / w.ry) ** 2 < 1.1);
+    const inPort = (x, y) => x > T.PORT[0] - 4 && x < T.PORT[2] + 4 && y > T.PORT[1] - 4 && y < T.PORT[3] + 4;
+    const avoid = (x, y) => inPort(x, y) || T.COVER.some((c) => (c.k === 'tarmac' || c.k === 'park' || c.k === 'sand') && inPoly(x, y, c.pts)) || S.WATER.some((w) => ((x - w.x) / w.rx) ** 2 + ((y - w.y) / w.ry) ** 2 < 1.1);
     const place = (x0, y0, x1, y1, step, test, list, dense) => {
       for (let y = y0; y < y1; y += step) for (let x = x0; x < x1; x += step) {
         if (rnd() > dense) continue;
         const cx = x + (rnd() - 0.5) * step * 0.35, cy = y + (rnd() - 0.5) * step * 0.35;
         if (!test(cx, cy) || avoid(cx, cy)) continue;
-        const w = step * (0.45 + rnd() * 0.35), h = step * (0.45 + rnd() * 0.35);
-        if (!clear(cx, cy, Math.max(w, h) * 0.62)) continue;
-        list.push([cx - w / 2, cy - h / 2, w, h]);
+        let w = step * (0.55 + rnd() * 0.35), h = step * (0.5 + rnd() * 0.35);
+        let ok = clear(cx, cy, Math.max(w, h) * 0.55);
+        if (!ok) { w *= 0.6; h *= 0.6; ok = clear(cx, cy, Math.max(w, h) * 0.55); }
+        if (!ok) continue;
+        list.push([cx, cy, w, h, angleAt(cx, cy), 1 + Math.floor(rnd() * 3)]);
       }
     };
-    place(455, 985, 625, 1145, 5.5, (x, y) => inPoly(x, y, DOWNTOWN), out.high, 0.92);
-    place(140, 975, 840, 1390, 6, (x, y) => CITY.some((p) => inPoly(x, y, p)) && !inPoly(x, y, DOWNTOWN), out.low, 0.8);
+    place(455, 985, 625, 1145, 5, (x, y) => inPoly(x, y, DOWNTOWN), out.high, 0.97);
+    place(140, 975, 840, 1390, 4.6, (x, y) => CITY.some((p) => inPoly(x, y, p)) && !inPoly(x, y, DOWNTOWN), out.low, 0.9);
     // scattered houses in the hills
     place(150, 860, 800, 990, 9, (x, y) => S.zoneAt(x, y) && S.zoneAt(x, y).id === 'hills', out.low, 0.35);
-    for (const [x0, y0, x1, y1] of TOWNS) place(x0, y0, x1, y1, 7, (x, y) => !!S.zoneAt(x, y), out.town, 0.55);
+    for (const [x0, y0, x1, y1] of TOWNS) place(x0, y0, x1, y1, 5.5, (x, y) => !!S.zoneAt(x, y), out.town, 0.65);
+    return out;
+  }
+
+  // alleys and minor streets between the main grid lines (drawn only, not driven on)
+  function buildMinor() {
+    const out = [];
+    const bad = (x, y) => !T.onLand(x, y) || !S.zoneAt(x, y) || T.COVER.some((c) => (c.k === 'tarmac' || c.k === 'park' || c.k === 'sand') && inPoly(x, y, c.pts)) || S.WATER.some((w) => ((x - w.x) / w.rx) ** 2 + ((y - w.y) / w.ry) ** 2 < 1.05);
+    for (const [x0, y0, x1, y1, sp] of S.BLOCKS) {
+      const h = sp / 2, lines = [];
+      for (let y = y0 + h; y < y1; y += sp) lines.push([x0, y, x1, y]);
+      for (let x = x0 + h; x < x1; x += sp) lines.push([x, y0, x, y1]);
+      for (const [ax, ay, bx, by] of lines) {
+        const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 3));
+        let run = null;
+        for (let i = 0; i <= n; i++) {
+          const x = ax + ((bx - ax) * i) / n, y = ay + ((by - ay) * i) / n;
+          if (!bad(x, y)) { if (!run) run = [x, y, x, y]; else { run[2] = x; run[3] = y; } }
+          else { if (run && (run[0] !== run[2] || run[1] !== run[3])) out.push(run); run = null; }
+        }
+        if (run && (run[0] !== run[2] || run[1] !== run[3])) out.push(run);
+      }
+    }
     return out;
   }
 
@@ -160,6 +202,7 @@ window.SCC = window.SCC || {};
   T.build = function () {
     if (T.coast) return;
     T.coast = buildCoast();
+    T.minor = buildMinor();
     T.buildings = buildBuildings();
     seed = 777;
     T.dots = { forest: [], scrub: [], desert: [] };
