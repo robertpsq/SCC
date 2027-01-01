@@ -81,7 +81,7 @@
     S.resetDayStats();
     const n = 2 + S.perk('legacy');
     for (let i = 0; i < n; i++) S.addUnit('patrol', 'davis', true);
-    S.log('SCC', 'Watch begins. All Davis Station units 10-8. 10-2 on all channels — welcome to the Sheriff\'s Communications Center.', 'sys');
+    S.log('SCC', 'Watch begins. All Davis Station units 10-8. 10-2 on all channels — welcome to the Sheriff\'s Communications Center. Sheriff Grant Mendez is counting on you.', 'sys');
     return st;
   };
   S.resetDayStats = function (s) {
@@ -852,7 +852,7 @@
     if (Math.floor(st.clock / 1440) > prevDay) dayEnd();
 
     weatherTick(dt);
-    if (st.buffs.directive > 0) { st.buffs.directive -= dt; if (st.buffs.directive <= 0) { st.buffs.directive = 0; S.log('SCC', 'Sheriff\'s Directive has ended. Back to normal operations.', 'sys'); } }
+    if (st.buffs.directive > 0) { st.buffs.directive -= dt; if (st.buffs.directive <= 0) { st.buffs.directive = 0; S.log('SCC', 'Sheriff Mendez\'s directive has ended. Back to normal operations.', 'sys'); } }
     // ambient radio traffic
     st.chatT = (st.chatT === undefined ? rnd(30, 60) : st.chatT) - dt;
     if (st.chatT <= 0) { st.chatT = rnd(35, 90); chatter(); }
@@ -1306,7 +1306,7 @@
       S.log('SCC', 'Overtime callout approved. Fresh deputies on every shift, all units 10-8.', 'good');
     }
     if (id === 'graduates') { const s = roomyStation(); const u = S.addUnit('patrol', s, true); S.log(u.cs, `Academy graduate reporting for duty at ${STMAP[s].name}. 10-8.`, 'good'); }
-    if (id === 'directive') { st.buffs.directive = 180; S.log('SCC', 'SHERIFF\'S DIRECTIVE: all hands, maximum effort for the next three hours.', 'good'); }
+    if (id === 'directive') { st.buffs.directive = 180; S.log('SCC', 'DIRECTIVE FROM SHERIFF GRANT MENDEZ: all hands, maximum effort for the next three hours.', 'good'); }
     S.emit('buy');
     return true;
   };

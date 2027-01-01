@@ -48,7 +48,7 @@ SCC.TEAMS = {
 // Prestige: permanent perks bought with Challenge Coins
 SCC.PERKS = [
   { id: 'seed',     name: 'Seed Money',            desc: '+$5,000 starting cash per level.', costs: [1,2,3,4,5] },
-  { id: 'legacy',   name: 'Sheriff\'s Legacy',     desc: 'Start each watch with +1 free Patrol Cruiser per level.', costs: [2,3,5] },
+  { id: 'legacy',   name: 'Sheriff Mendez\'s Legacy', desc: 'Sheriff Grant Mendez funds +1 free Patrol Cruiser at the start of each watch per level.', costs: [2,3,5] },
   { id: 'veteran',  name: 'Veteran Deputies',      desc: '+3% success chance on every call per level.', costs: [2,4,6] },
   { id: 'fasttrack',name: 'Fast Track Promotions', desc: '+15% XP earned per level.', costs: [1,2,3,5] },
   { id: 'favor',    name: 'County Favor',          desc: '+15% hourly county budget per level.', costs: [1,3,5,7] },
@@ -62,7 +62,7 @@ SCC.REQUISITIONS = [
   { id: 'outreach', name: 'Community Outreach Blitz', icon: '🤝', cost: 1, desc: 'Town halls and school visits across the county: +8 public trust.' },
   { id: 'overtime', name: 'Overtime Callout', icon: '☕', cost: 2, desc: 'Fresh deputies on overtime: every unit\'s fatigue resets and anyone on a 10-7 break returns to service.' },
   { id: 'graduates', name: 'Academy Graduates', icon: '🎓', cost: 2, desc: 'A free Patrol Cruiser joins the station with the fewest units (if it has room).' },
-  { id: 'directive', name: 'Sheriff\'s Directive', icon: '⭐', cost: 3, desc: 'All-hands order from the Sheriff: +8% success on every call for the next 3 in-game hours.' },
+  { id: 'directive', name: 'Sheriff Mendez\'s Directive', icon: '⭐', cost: 3, desc: 'All-hands order from Sheriff Grant Mendez: +8% success on every call for the next 3 in-game hours.' },
 ];
 SCC.PRESTIGE_RANK = 5; // rank index needed to retire
 

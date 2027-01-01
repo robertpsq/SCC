@@ -587,7 +587,7 @@
     const score = rate * 70 + Math.max(-15, Math.min(15, dT * 2)) + (net >= 0 ? 15 : Math.max(-15, net / 400));
     const grade = score >= 88 ? 'S' : score >= 76 ? 'A' : score >= 62 ? 'B' : score >= 48 ? 'C' : 'D';
     const gcol = { S: '#f2c14e', A: '#3ee08f', B: '#7dd3fc', C: '#fbbf24', D: '#ff4d5e' }[grade];
-    const quip = { S: 'Outstanding watch. The Sheriff wants to know your name.', A: 'Solid work. The field deputies trust your radio.', B: 'A decent shift with room to tighten up.', C: 'Rough night. Calls slipped through the cracks.', D: 'The Board of Supervisors will be asking questions.' }[grade];
+    const quip = { S: 'Outstanding watch. Sheriff Grant Mendez wants to know your name.', A: 'Solid work. The field deputies trust your radio.', B: 'A decent shift with room to tighten up.', C: 'Rough night. Calls slipped through the cracks.', D: 'The Board of Supervisors will be asking questions.' }[grade];
     if (S.meta) { S.meta.best.grades = S.meta.best.grades || {}; S.meta.best.grades[grade] = (S.meta.best.grades[grade] || 0) + 1; S.saveMeta(); }
     U.openModal('day', head(`END OF WATCH — DAY ${r.day}`) + `<div class="mbody">
       <div class="grade"><div class="gl" style="--g:${gcol}">${grade}</div><div><div class="gt">SHIFT GRADE</div><div class="gq">${quip}</div><div class="gq mono" style="color:var(--dim2)">Clearance ${Math.round(rate * 100)}% · trust ${dT >= 0 ? '+' : ''}${dT.toFixed(1)} · net ${money(net)}</div></div></div>
@@ -610,7 +610,7 @@
     const coins = Math.floor(S.coinsForRun() * 0.5);
     U.openModal('over', `<div class="mbody center" style="padding:40px">
       <div class="big" style="color:var(--p1);letter-spacing:4px">RELIEVED OF DUTY</div>
-      <p style="color:var(--dim)">Public trust in the Sheriff's Department collapsed. The Board of Supervisors has replaced the SCC leadership.</p>
+      <p style="color:var(--dim)">Public trust in the Sheriff's Department collapsed. Sheriff Grant Mendez and the Board of Supervisors have replaced the SCC leadership.</p>
       <p>You survived <b>${S.st.day}</b> day(s) and handled <b>${S.st.stats.handled}</b> calls as <b>${S.RANKS[S.st.rank].name}</b>.</p>
       <p class="coins">Consolation: +${coins} 🪙 Challenge Coins</p>
       <div class="btnrow" style="max-width:360px;margin:20px auto 0"><button class="btn go" data-act="overNew">NEW WATCH</button><button class="btn" data-act="toTitle">TITLE</button></div></div>`);
