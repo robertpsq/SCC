@@ -1,0 +1,545 @@
+// SCC — tactical map renderer (canvas)
+(function () {
+  const S = SCC;
+  const M = (S.map = {});
+  const PR_COL = { 1: '#ff4d5e', 2: '#ffb020', 3: '#4aa8ff' };
+  M.PR_COL = PR_COL;
+  const TYPE_COL = {
+    patrol: '#3ee08f', suv: '#34d399', motor: '#7dd3fc', k9: '#f59e0b', met: '#c084fc', det: '#cbd5e1',
+    sup: '#f2c14e', air: '#38bdf8', spt: '#fb7185', sar: '#fbbf24', seb: '#ef4444', bomb: '#f97316',
+  };
+  M.TYPE_COL = TYPE_COL;
+  const ZONE_TINT = {
+    davis: '#102335', vespucci: '#0f2438', vinewood: '#112236', hills: '#10251f', sandy: '#221f15', paleto: '#0f2419',
+  };
+  const MOUNTAINS = [
+    { x: 470, y: 330, r: 95, n: 6 }, { x: 800, y: 380, r: 50, n: 4 }, { x: 790, y: 905, r: 45, n: 3 },
+    { x: 330, y: 430, r: 40, n: 3 }, { x: 300, y: 860, r: 40, n: 3 }, { x: 560, y: 880, r: 35, n: 3 },
+  ];
+
+  let cv, ctx, W = 0, H = 0, dpr = 1;
+  const cam = { x: 480, y: 1250, z: 2.2 };
+  M.cam = cam;
+  let drag = null, hover = null, mouse = { x: 0, y: 0, in: false };
+  let t = 0;
+
+  M.init = function (canvas) {
+    cv = canvas; ctx = cv.getContext('2d');
+    window.addEventListener('resize', resize);
+    if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(cv.parentElement);
+    resize();
+    cv.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const r = cv.getBoundingClientRect();
+      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      const [wx, wy] = toWorld(mx, my);
+      const nz = Math.max(0.45, Math.min(7, cam.z * Math.pow(1.0015, -e.deltaY)));
+      cam.z = nz;
+      // keep world point under the cursor
+      cam.x = wx - (mx - W / 2) / cam.z;
+      cam.y = wy - (my - H / 2) / cam.z;
+      M.target = null;
+    }, { passive: false });
+    cv.addEventListener('mousedown', (e) => {
+      drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false, btn: e.button };
+    });
+    window.addEventListener('mousemove', (e) => {
+      const r = cv.getBoundingClientRect();
+      mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top;
+      mouse.in = mouse.x >= 0 && mouse.y >= 0 && mouse.x <= W && mouse.y <= H;
+      if (drag) {
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (Math.abs(dx) + Math.abs(dy) > 5) drag.moved = true;
+        if (drag.moved) { cam.x = drag.cx - dx / cam.z; cam.y = drag.cy - dy / cam.z; M.target = null; }
+      }
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (drag && !drag.moved && e.target === cv) click(mouse.x, mouse.y, drag.btn);
+      drag = null;
+    });
+    cv.addEventListener('contextmenu', (e) => e.preventDefault());
+  };
+
+  function resize() {
+    const r = cv.parentElement.getBoundingClientRect();
+    dpr = window.devicePixelRatio || 1;
+    W = r.width; H = r.height;
+    cv.width = W * dpr; cv.height = H * dpr;
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  }
+  M.resize = resize;
+  const toScreen = (x, y) => [(x - cam.x) * cam.z + W / 2, (y - cam.y) * cam.z + H / 2];
+  const toWorld = (x, y) => [(x - W / 2) / cam.z + cam.x, (y - H / 2) / cam.z + cam.y];
+
+  const floats = [];
+  M.float = function (x, y, text, col) { floats.push({ x, y, text, col, t: 0 }); if (floats.length > 40) floats.shift(); };
+  M.focus = function (x, y, z) { M.target = { x, y, z: z || Math.max(cam.z, 2) }; };
+  M.fitOwned = function (instant) {
+    const st = S.st;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const z of S.ZONES) if (st.zones[z.id]) for (const [x, y] of z.poly) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    const z = Math.min(W / (x1 - x0 + 80), H / (y1 - y0 + 80));
+    const tgt = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Math.max(0.45, Math.min(4, z)) };
+    if (instant) { cam.x = tgt.x; cam.y = tgt.y; cam.z = tgt.z; M.target = null; } else M.target = tgt;
+  };
+
+  function hitTest(mx, my) {
+    const st = S.st;
+    // units first when a call is selected (for assigning), else calls first
+    let best = null, bd = 1e9;
+    const consider = (kind, obj, x, y, r) => {
+      const [sx, sy] = toScreen(x, y);
+      const d = Math.hypot(sx - mx, sy - my);
+      if (d < r && d < bd) { bd = d; best = { kind, obj }; }
+    };
+    const callFirst = !S.ui.selCall;
+    for (const c of st.calls) if (c.state !== 'done') consider('call', c, c.x, c.y, callFirst ? 18 : 12);
+    for (const u of st.units) consider('unit', u, u.x, u.y, callFirst ? 10 : 14);
+    if (best) return best;
+    for (const s of S.STATIONS) { const [sx, sy] = toScreen(s.x, s.y); if (Math.hypot(sx - mx, sy - my) < 14) return { kind: 'station', obj: s }; }
+    const [wx, wy] = toWorld(mx, my);
+    const z = S.zoneAt(wx, wy);
+    if (z) return { kind: 'zone', obj: z };
+    return null;
+  }
+  function click(mx, my, btn) {
+    const h = hitTest(mx, my);
+    if (btn === 2) { S.ui.clearSel(); return; }
+    if (!h) { S.ui.clearSel(); return; }
+    if (h.kind === 'call') S.ui.selectCall(h.obj.id);
+    else if (h.kind === 'unit') S.ui.clickUnit(h.obj.id);
+    else if (h.kind === 'station') S.ui.clickStation(h.obj);
+    else if (h.kind === 'zone') S.ui.clickZone(h.obj);
+  }
+
+  function path(poly) {
+    ctx.beginPath();
+    poly.forEach(([x, y], i) => { const [sx, sy] = toScreen(x, y); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+    ctx.closePath();
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  M.draw = function (dt) {
+    if (!ctx || !S.st) return;
+    t += dt;
+    const st = S.st;
+    if (M.target) {
+      const k = Math.min(1, dt * 5);
+      cam.x += (M.target.x - cam.x) * k; cam.y += (M.target.y - cam.y) * k; cam.z += (M.target.z - cam.z) * k;
+      if (Math.abs(M.target.x - cam.x) < 0.5 && Math.abs(M.target.z - cam.z) < 0.01) M.target = null;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // ocean
+    const g = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H));
+    g.addColorStop(0, '#071528'); g.addColorStop(1, '#030912');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // grid
+    ctx.strokeStyle = 'rgba(80,140,200,0.06)'; ctx.lineWidth = 1;
+    const step = 50;
+    const [wx0, wy0] = toWorld(0, 0), [wx1, wy1] = toWorld(W, H);
+    ctx.beginPath();
+    for (let x = Math.floor(wx0 / step) * step; x < wx1; x += step) { const [sx] = toScreen(x, 0); ctx.moveTo(sx, 0); ctx.lineTo(sx, H); }
+    for (let y = Math.floor(wy0 / step) * step; y < wy1; y += step) { const [, sy] = toScreen(0, y); ctx.moveTo(0, sy); ctx.lineTo(W, sy); }
+    ctx.stroke();
+
+    // land glow
+    ctx.save();
+    ctx.shadowColor = 'rgba(60,160,220,0.35)'; ctx.shadowBlur = 24;
+    for (const z of S.ZONES) { path(z.poly); ctx.fillStyle = '#0c1826'; ctx.fill(); }
+    ctx.restore();
+
+    for (const z of S.ZONES) {
+      const owned = st.zones[z.id];
+      path(z.poly);
+      ctx.fillStyle = owned ? ZONE_TINT[z.id] : '#0a121c';
+      ctx.fill();
+      // city blocks / terrain texture
+      ctx.save(); path(z.poly); ctx.clip();
+      {
+        ctx.strokeStyle = owned ? 'rgba(180,200,160,0.08)' : 'rgba(180,200,160,0.03)';
+        ctx.lineWidth = 1;
+        for (const m of MOUNTAINS) {
+          for (let i = 1; i <= m.n; i++) {
+            ctx.beginPath();
+            for (let a = 0; a <= 24; a++) {
+              const ang = (a / 24) * Math.PI * 2;
+              const rr = (m.r * i) / m.n * (1 + 0.12 * Math.sin(ang * 3 + m.x) + 0.06 * Math.cos(ang * 5 + m.y));
+              const [sx, sy] = toScreen(m.x + Math.cos(ang) * rr, m.y + Math.sin(ang) * rr * 0.8);
+              a ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy);
+            }
+            ctx.stroke();
+          }
+        }
+      }
+      if (!owned) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.025)'; ctx.lineWidth = 6; ctx.beginPath();
+        for (let i = -H; i < W + H; i += 22) { ctx.moveTo(i, 0); ctx.lineTo(i - H, H); }
+        ctx.stroke();
+      }
+      ctx.restore();
+      path(z.poly);
+      ctx.strokeStyle = owned ? 'rgba(242,193,78,0.45)' : 'rgba(90,120,150,0.25)';
+      ctx.lineWidth = owned ? 1.5 : 1;
+      ctx.setLineDash(owned ? [] : [4, 4]);
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+    // water
+    for (const w of S.WATER) {
+      const [sx, sy] = toScreen(w.x, w.y);
+      ctx.beginPath(); ctx.ellipse(sx, sy, w.rx * cam.z, w.ry * cam.z, -0.15, 0, Math.PI * 2);
+      ctx.fillStyle = '#071a2e'; ctx.fill(); ctx.strokeStyle = 'rgba(70,150,210,0.45)'; ctx.lineWidth = 1.2; ctx.stroke();
+      if (cam.z > 0.8) label(w.name.toUpperCase(), sx, sy, 'rgba(110,170,220,0.5)', 10, 3);
+    }
+    // roads (generated network) — drawn in world space with cached Path2D objects
+    drawRoads();
+    // night tint
+    const h = (st.clock % 1440) / 60;
+    const dark = h < 5 ? 1 : h < 7 ? 1 - (h - 5) / 2 : h < 19 ? 0 : h < 21 ? (h - 19) / 2 : 1;
+    if (dark > 0) { ctx.fillStyle = `rgba(2,4,18,${0.32 * dark})`; ctx.fillRect(0, 0, W, H); }
+
+    // zone labels
+    for (const z of S.ZONES) {
+      const [sx, sy] = toScreen(z.lx, z.ly);
+      const owned = st.zones[z.id];
+      label(z.name.toUpperCase(), sx, sy, owned ? 'rgba(242,193,78,0.55)' : 'rgba(140,160,180,0.35)', Math.max(9, Math.min(14, 7 * cam.z)), 2.5);
+      if (!owned) {
+        const can = st.rank >= z.rank;
+        label(`LOCKED · $${z.cost.toLocaleString()} · ${S.RANKS[z.rank].name}`, sx, sy + 16, can && st.money >= z.cost ? 'rgba(62,224,143,0.8)' : 'rgba(140,160,180,0.45)', 10, 1);
+      }
+    }
+    // POI names when zoomed
+    if (cam.z > 2.3) {
+      for (const p of S.POIS) {
+        if (!st.zones[p[1]]) continue;
+        const [sx, sy] = toScreen(p[2], p[3]);
+        if (sx < -50 || sy < -20 || sx > W + 50 || sy > H + 20) continue;
+        ctx.fillStyle = 'rgba(150,180,210,0.35)'; ctx.beginPath(); ctx.arc(sx, sy, 1.6, 0, 7); ctx.fill();
+        label(p[0], sx, sy + 10, 'rgba(150,180,210,0.38)', 9, 0);
+      }
+    }
+    // stations
+    for (const s of S.STATIONS) {
+      const owned = st.stations[s.id];
+      if (!owned && !st.zones[s.zone]) continue;
+      const [sx, sy] = toScreen(s.x, s.y);
+      star(sx, sy, owned ? 9 : 7, owned ? '#f2c14e' : 'rgba(242,193,78,0.25)', owned);
+      if (cam.z > 1.1 || !owned) label(owned ? s.name : s.name + ' (available)', sx, sy - 15, owned ? 'rgba(242,193,78,0.85)' : 'rgba(242,193,78,0.4)', 10, 0.5);
+    }
+
+    const selC = S.ui.selCall;
+    // unit routes
+    for (const u of st.units) {
+      if (u.state !== 'enroute') continue;
+      const c = S.getCall(u.call);
+      if (!c) continue;
+      drawRoute(u, PR_COL[c.pr], c.id === selC ? 0.95 : 0.45);
+    }
+    // preview lines for selected units
+    if (selC) {
+      const c = S.getCall(selC);
+      if (c) for (const id of S.ui.selUnits) {
+        const u = S.unitById(id); if (!u) continue;
+        if (!u._pv || u._pv.c !== c.id || Math.abs(u._pv.x - u.x) > 3 || Math.abs(u._pv.y - u.y) > 3) {
+          const air = S.UNIT_TYPES[u.type].caps.includes('air');
+          u._pv = { c: c.id, x: u.x, y: u.y, pts: air ? [[u.x, u.y], [c.x, c.y]] : S.roads.route(u.x, u.y, c.x, c.y).pts };
+        }
+        ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.6; ctx.lineWidth = 1.5; ctx.setLineDash([2, 4]);
+        ctx.beginPath(); u._pv.pts.forEach(([x, y], i) => { const [sx, sy] = toScreen(x, y); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+        ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      }
+    }
+
+    // calls
+    for (const c of st.calls) {
+      const [sx, sy] = toScreen(c.x, c.y);
+      const col = PR_COL[c.pr];
+      if (c.moving && c.trail.length > 1) {
+        ctx.beginPath();
+        c.trail.forEach(([x, y], i) => { const [a, b] = toScreen(x, y); i ? ctx.lineTo(a, b) : ctx.moveTo(a, b); });
+        ctx.strokeStyle = 'rgba(255,77,94,0.35)'; ctx.lineWidth = 2; ctx.stroke();
+      }
+      if (c.state === 'done') {
+        const a = Math.max(0, c.done / 4);
+        ctx.globalAlpha = a;
+        ctx.fillStyle = c.result && c.result.ok ? '#3ee08f' : '#ff4d5e';
+        ctx.font = 'bold 13px Segoe UI'; ctx.textAlign = 'center';
+        ctx.fillText(c.result && c.result.ok ? `✔ $${c.result.reward}` : '✖', sx, sy - 14 - (4 - c.done) * 6);
+        ctx.globalAlpha = 1;
+        continue;
+      }
+      const pulse = (t * (c.pr === 1 ? 1.6 : 1)) % 1;
+      if (c.state === 'pending' || c.state === 'backup') {
+        ctx.strokeStyle = col; ctx.globalAlpha = 1 - pulse; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(sx, sy, 8 + pulse * (c.major ? 40 : 22), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+      }
+      // hold timer arc
+      if (c.state === 'pending' || c.state === 'backup') {
+        const f = Math.max(0, c.hold / c.holdMax);
+        ctx.strokeStyle = f < 0.3 ? '#ff4d5e' : 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(sx, sy, 11, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke();
+      } else if (c.scene > 0) {
+        const f = c.scene / c.sceneMax;
+        ctx.strokeStyle = '#3ee08f'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(sx, sy, 11, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(sx, sy, 7.5, 0, 7);
+      ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.fill(); ctx.shadowBlur = 0;
+      if (c.id === selC) {
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.lineDashOffset = t * 10;
+        ctx.beginPath(); ctx.arc(sx, sy, 17, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+      }
+      ctx.fillStyle = '#05080d'; ctx.font = 'bold 8px Consolas'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(c.pr, sx, sy + 0.5);
+      ctx.textBaseline = 'alphabetic';
+      tag(c.code, sx + 13, sy - 8, col);
+    }
+
+    // units
+    for (const u of st.units) {
+      const [sx, sy] = toScreen(u.x, u.y);
+      if (sx < -30 || sy < -30 || sx > W + 30 || sy > H + 30) continue;
+      const col = TYPE_COL[u.type];
+      const sel = S.ui.selUnits.has(u.id);
+      const atStation = u.state === 'avail';
+      if (u.state === 'down') {
+        ctx.fillStyle = (t * 3) % 1 < 0.5 ? '#ff4d5e' : '#fff';
+        ctx.font = 'bold 14px Segoe UI'; ctx.textAlign = 'center'; ctx.fillText('✚', sx, sy + 5);
+        continue;
+      }
+      if (atStation && !sel && cam.z < 1.6) continue; // stacked at station; station marker represents them
+      ctx.globalAlpha = u.state === 'oos' ? 0.4 : 1;
+      if (u.state === 'stop') { // stopped vehicle ahead of the unit, lights flashing
+        ctx.fillStyle = '#9aa7b6'; roundRect(sx + 6, sy - 3, 7, 6, 1.5); ctx.fill();
+        const ph = (t * 5) % 1 < 0.5;
+        ctx.fillStyle = ph ? 'rgba(255,60,60,0.9)' : 'rgba(60,120,255,0.9)';
+        ctx.beginPath(); ctx.arc(sx, sy, 9 + (ph ? 2 : 0), 0, 7); ctx.globalAlpha = 0.25; ctx.fill(); ctx.globalAlpha = 1;
+      }
+      if (u.type === 'air') {
+        ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = col; ctx.fillRect(-5, -5, 10, 10);
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(56,189,248,0.5)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(sx, sy, 9 + Math.sin(t * 20) * 1, 0, 7); ctx.stroke();
+      } else {
+        roundRect(sx - 5, sy - 4, 10, 8, 2);
+        ctx.fillStyle = col; ctx.fill();
+        ctx.strokeStyle = '#04070c'; ctx.lineWidth = 1; ctx.stroke();
+        if ((u.state === 'enroute' || u.state === 'stop') && (t * 4) % 1 < 0.5) { // light bar
+          ctx.fillStyle = '#ff3b3b'; ctx.fillRect(sx - 4, sy - 6, 3, 2);
+          ctx.fillStyle = '#3b82ff'; ctx.fillRect(sx + 1, sy - 6, 3, 2);
+        }
+      }
+      if (sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(sx, sy, 10, 0, 7); ctx.stroke(); }
+      if (cam.z > 1.5 || sel || (hover && hover.obj === u)) {
+        ctx.font = '9px Consolas'; ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(220,235,250,0.85)';
+        ctx.fillText(u.cs, sx + 8, sy + 3);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // station counters
+    for (const s of S.STATIONS) {
+      if (!st.stations[s.id]) continue;
+      const n = st.units.filter((u) => u.st === s.id && S.isAvail(u)).length;
+      const [sx, sy] = toScreen(s.x, s.y);
+      ctx.font = 'bold 9px Consolas'; ctx.textAlign = 'center';
+      ctx.fillStyle = n ? '#3ee08f' : '#ff4d5e';
+      ctx.fillText(`${n} 10-8`, sx, sy + 20);
+    }
+
+    drawWeather(dt);
+
+    // floating revenue numbers
+    for (let i = floats.length - 1; i >= 0; i--) {
+      const f = floats[i]; f.t += dt;
+      if (f.t > 2.2) { floats.splice(i, 1); continue; }
+      const [sx, sy] = toScreen(f.x, f.y);
+      ctx.globalAlpha = Math.min(1, 2.2 - f.t);
+      ctx.font = 'bold 11px Consolas'; ctx.textAlign = 'center'; ctx.fillStyle = f.col;
+      ctx.fillText(f.text, sx, sy - 12 - f.t * 14);
+      ctx.globalAlpha = 1;
+    }
+
+    // hover tooltip
+    hover = mouse.in && !drag ? hitTest(mouse.x, mouse.y) : null;
+    cv.style.cursor = hover && (hover.kind === 'call' || hover.kind === 'unit' || hover.kind === 'station') ? 'pointer' : drag && drag.moved ? 'grabbing' : 'default';
+    if (hover) {
+      let txt = null;
+      if (hover.kind === 'call') { const c = hover.obj; txt = `${c.code} ${c.name} — ${c.loc}`; }
+      else if (hover.kind === 'unit') { const u = hover.obj; txt = `${u.long} · ${S.UNIT_TYPES[u.type].name} · ${S.ui.stateName(u)}`; }
+      else if (hover.kind === 'station') { const s = hover.obj; txt = st.stations[s.id] ? `${s.name} — ${S.stationUnits(s.id).length} units` : `${s.name} — click to purchase`; }
+      else if (hover.kind === 'zone' && !st.zones[hover.obj.id]) txt = `${hover.obj.name} — click to open contract`;
+      if (txt) {
+        ctx.font = '12px Segoe UI';
+        const w = ctx.measureText(txt).width + 16;
+        let x = mouse.x + 14, y = mouse.y + 18;
+        if (x + w > W) x = W - w - 4;
+        roundRect(x, y, w, 22, 4); ctx.fillStyle = 'rgba(8,14,24,0.95)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(242,193,78,0.4)'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = '#e6eef7'; ctx.textAlign = 'left'; ctx.fillText(txt, x + 8, y + 15);
+      }
+    }
+
+    // vignette
+    const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.4, W / 2, H / 2, Math.max(W, H) * 0.75);
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.45)');
+    ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  };
+
+  let roadPaths = null;
+  function buildRoadPaths() {
+    const R = S.roads;
+    roadPaths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+    for (const [a, b, k] of R.edges) { roadPaths[k].moveTo(R.xs[a], R.ys[a]); roadPaths[k].lineTo(R.xs[b], R.ys[b]); }
+  }
+  function worldTransform() { ctx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * (W / 2 - cam.x * cam.z), dpr * (H / 2 - cam.y * cam.z)); }
+  function drawRoads() {
+    if (!S.roads || !S.roads.nodes) return;
+    if (!roadPaths) buildRoadPaths();
+    ctx.save();
+    worldTransform();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const px = 1 / cam.z;
+    // neighborhood side streets
+    if (cam.z > 0.9) { ctx.strokeStyle = 'rgba(90,120,160,0.16)'; ctx.lineWidth = Math.max(0.7, 1.6 * Math.min(cam.z, 3) * 0.5) * px; ctx.stroke(roadPaths[3]); }
+    // county roads: dirt/asphalt tone
+    ctx.strokeStyle = 'rgba(150,140,110,0.28)'; ctx.lineWidth = Math.max(1, 1.4 * Math.min(cam.z, 2.5)) * px; ctx.stroke(roadPaths[1]);
+    // city streets
+    ctx.strokeStyle = 'rgba(4,8,14,0.85)'; ctx.lineWidth = Math.max(2, 3.2 * Math.min(cam.z, 3) * 0.6) * px; ctx.stroke(roadPaths[0]);
+    ctx.strokeStyle = 'rgba(110,150,195,0.30)'; ctx.lineWidth = Math.max(0.8, 1.2 * Math.min(cam.z, 3) * 0.6) * px; ctx.stroke(roadPaths[0]);
+    // freeways: casing + glow + center line
+    ctx.strokeStyle = 'rgba(3,6,11,0.95)'; ctx.lineWidth = Math.max(4, 6 * Math.min(cam.z, 3) * 0.55) * px; ctx.stroke(roadPaths[2]);
+    ctx.strokeStyle = 'rgba(242,193,78,0.42)'; ctx.lineWidth = Math.max(2, 3 * Math.min(cam.z, 3) * 0.55) * px; ctx.stroke(roadPaths[2]);
+    if (cam.z > 1.6) { ctx.strokeStyle = 'rgba(10,14,20,0.9)'; ctx.setLineDash([4 * px, 5 * px]); ctx.lineWidth = px; ctx.stroke(roadPaths[2]); ctx.setLineDash([]); }
+    ctx.restore();
+    // street names along their longest stretch
+    if (cam.z > 2.4) {
+      ctx.save();
+      for (const r of S.STREETS) {
+        if (r.k === 2) continue;
+        let bi = 0, bl = 0;
+        for (let i = 0; i < r.pts.length - 1; i++) { const l = Math.hypot(r.pts[i + 1][0] - r.pts[i][0], r.pts[i + 1][1] - r.pts[i][1]); if (l > bl) { bl = l; bi = i; } }
+        const [ax, ay] = toScreen(r.pts[bi][0], r.pts[bi][1]), [bx, by] = toScreen(r.pts[bi + 1][0], r.pts[bi + 1][1]);
+        const mx = (ax + bx) / 2, my = (ay + by) / 2;
+        if (mx < 0 || my < 0 || mx > W || my > H) continue;
+        let ang = Math.atan2(by - ay, bx - ax); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.translate(mx, my); ctx.rotate(ang);
+        ctx.font = '600 9px Segoe UI'; ctx.textAlign = 'center';
+        ctx.fillStyle = r.k === 1 ? 'rgba(200,185,150,0.55)' : 'rgba(170,195,225,0.55)';
+        ctx.fillText(r.name, 0, -4);
+      }
+      ctx.restore();
+    }
+    // freeway names
+    if (cam.z > 1.2) for (const r of S.ROADS) {
+      const mid = r.pts[Math.floor(r.pts.length / 2)];
+      const [sx, sy] = toScreen(mid[0], mid[1]);
+      if (sx > 0 && sy > 0 && sx < W && sy < H) label(r.name.toUpperCase(), sx, sy - 6, 'rgba(242,193,78,0.5)', 9, 1.5);
+    }
+  }
+  // ---- weather overlay (screen space) ----
+  const drops = [], clouds = [];
+  let wxMix = {}; // smooth fades between weather states
+  function drawWeather(dt) {
+    const id = S.st.wx ? S.st.wx.id : 'clear';
+    for (const k of ['rain', 'fog', 'heat', 'wind', 'cloudy']) {
+      const target = id === k ? 1 : k === 'cloudy' && (id === 'rain' || id === 'fog') ? 0.7 : 0;
+      wxMix[k] = (wxMix[k] || 0) + (target - (wxMix[k] || 0)) * Math.min(1, dt * 0.6);
+    }
+    const spd = U_speed();
+    // cloud shadows
+    const cl = wxMix.cloudy;
+    if (cl > 0.02) {
+      if (!clouds.length) for (let i = 0; i < 7; i++) clouds.push({ x: Math.random() * 2 - 0.5, y: Math.random(), r: 0.18 + Math.random() * 0.22 });
+      for (const c of clouds) {
+        c.x += dt * 0.004 * (spd || 0.2); if (c.x > 1.4) c.x = -0.4;
+        const g = ctx.createRadialGradient(c.x * W, c.y * H, 0, c.x * W, c.y * H, c.r * W);
+        g.addColorStop(0, `rgba(8,12,20,${0.22 * cl})`); g.addColorStop(1, 'rgba(8,12,20,0)');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      }
+    }
+    // rain streaks
+    const rn = wxMix.rain;
+    if (rn > 0.02) {
+      const want = Math.round(220 * rn);
+      while (drops.length < want) drops.push({ x: Math.random() * W, y: Math.random() * H, l: 8 + Math.random() * 10, v: 500 + Math.random() * 300 });
+      if (drops.length > want) drops.length = want;
+      ctx.strokeStyle = `rgba(150,180,220,${0.28 * rn})`; ctx.lineWidth = 1; ctx.beginPath();
+      for (const d of drops) {
+        d.y += d.v * dt; d.x -= d.v * dt * 0.18;
+        if (d.y > H) { d.y = -d.l; d.x = Math.random() * (W + 60); }
+        ctx.moveTo(d.x, d.y); ctx.lineTo(d.x + d.l * 0.18, d.y - d.l);
+      }
+      ctx.stroke();
+      ctx.fillStyle = `rgba(20,40,70,${0.12 * rn})`; ctx.fillRect(0, 0, W, H);
+    }
+    // fog: drifting haze
+    const fg = wxMix.fog;
+    if (fg > 0.02) {
+      ctx.fillStyle = `rgba(150,165,185,${0.13 * fg})`; ctx.fillRect(0, 0, W, H);
+      for (let i = 0; i < 4; i++) {
+        const x = ((t * 8 + i * 330) % (W + 600)) - 300, y = H * (0.2 + 0.2 * i);
+        const g = ctx.createRadialGradient(x, y, 0, x, y, 320);
+        g.addColorStop(0, `rgba(170,185,200,${0.14 * fg})`); g.addColorStop(1, 'rgba(170,185,200,0)');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      }
+    }
+    // heat: warm tint
+    if (wxMix.heat > 0.02) { ctx.fillStyle = `rgba(255,120,40,${0.07 * wxMix.heat})`; ctx.fillRect(0, 0, W, H); }
+    // wind: dust streaks
+    const wd = wxMix.wind;
+    if (wd > 0.02) {
+      ctx.fillStyle = `rgba(230,170,90,${0.05 * wd})`; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = `rgba(230,200,150,${0.18 * wd})`; ctx.lineWidth = 1; ctx.beginPath();
+      for (let i = 0; i < 40; i++) {
+        const x = ((t * 260 + i * 197) % (W + 200)) - 100, y = (i * 83.7) % H + Math.sin(t + i) * 6;
+        ctx.moveTo(x, y); ctx.lineTo(x + 40, y + 4);
+      }
+      ctx.stroke();
+    }
+  }
+  const U_speed = () => (S.ui && S.ui.speed) || 0;
+
+  function drawRoute(u, col, alpha) {
+    const r = u.route;
+    ctx.strokeStyle = col; ctx.globalAlpha = alpha; ctx.lineWidth = 2; ctx.setLineDash([6, 5]); ctx.lineDashOffset = -t * 30;
+    ctx.beginPath();
+    const [ax, ay] = toScreen(u.x, u.y); ctx.moveTo(ax, ay);
+    if (r) for (let i = (u.ri || 0) + 1; i < r.pts.length; i++) { const [sx, sy] = toScreen(r.pts[i][0], r.pts[i][1]); ctx.lineTo(sx, sy); }
+    else { const c = S.getCall(u.call); if (c) { const [bx, by] = toScreen(c.x, c.y); ctx.lineTo(bx, by); } }
+    ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  }
+
+  function label(txt, x, y, col, size, spacing) {
+    ctx.font = `600 ${size}px Segoe UI`;
+    ctx.textAlign = 'center'; ctx.fillStyle = col;
+    if (ctx.letterSpacing !== undefined) ctx.letterSpacing = (spacing || 0) + 'px';
+    ctx.fillText(txt, x, y);
+    if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '0px';
+  }
+  function tag(txt, x, y, col) {
+    ctx.font = 'bold 10px Consolas';
+    const w = ctx.measureText(txt).width + 8;
+    roundRect(x, y - 9, w, 13, 3);
+    ctx.fillStyle = 'rgba(5,9,15,0.85)'; ctx.fill();
+    ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = col; ctx.textAlign = 'left'; ctx.fillText(txt, x + 4, y + 1);
+  }
+  function star(x, y, r, col, filled) {
+    ctx.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+      const rr = i % 2 ? r * 0.5 : r;
+      const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+      i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    }
+    ctx.closePath();
+    if (filled) { ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 10; ctx.fill(); ctx.shadowBlur = 0; ctx.strokeStyle = '#3a2a05'; ctx.lineWidth = 1; ctx.stroke(); }
+    else { ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke(); }
+  }
+})();

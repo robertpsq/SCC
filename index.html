@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SCC — Sheriff's Communications Center</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+<div id="app" class="hidden">
+  <header id="top">
+    <div class="brand">
+      <svg class="badge" viewBox="-50 -50 100 100"><use href="#star"/></svg>
+      <div><div class="b1">SCC</div><div class="b2">LSSD · Sheriff's Communications Center</div></div>
+    </div>
+    <div class="sgtchip hidden" id="sgtChip" title="Field Sergeant"></div>
+    <div class="stat clock"><div class="lbl" id="dayLbl">DAY 1</div><div class="val mono" id="clock">07:00</div><div class="sub" id="wxLbl"></div></div>
+    <div class="stat"><div class="lbl">BUDGET</div><div class="val mono" id="money">$0</div><div class="sub mono" id="net"></div></div>
+    <div class="stat wide"><div class="lbl">PUBLIC TRUST <span id="trustN" class="mono"></span></div><div class="bar"><i id="trustBar"></i></div></div>
+    <div class="stat wide"><div class="lbl"><span id="rankName">Dispatcher Trainee</span> <span id="xpN" class="mono"></span></div><div class="bar xp"><i id="xpBar"></i></div></div>
+    <div class="speed" id="speed">
+      <button data-s="0" title="Pause (Space)">❚❚</button>
+      <button data-s="1" title="1x (1)">1×</button>
+      <button data-s="2" title="2x (2)">2×</button>
+      <button data-s="3" title="3x (3)">3×</button>
+    </div>
+    <button class="tbtn" id="autoBtn" title="Toggle CAD auto-dispatch (A)">CAD AUTO<span id="autoState">—</span></button>
+    <button class="tbtn" id="goalsBtn" title="Daily challenges &amp; commendations (G)">GOALS <span id="goalsN" class="mono">0/3</span></button>
+    <button class="tbtn gold" id="hqBtn" title="Headquarters (H)">HQ</button>
+    <button class="tbtn" id="codesBtn" title="Radio codes (C)">10-CODES</button>
+    <button class="tbtn icon" id="soundBtn" title="Sound">🔊</button>
+    <button class="tbtn icon" id="menuBtn" title="Menu (Esc)">☰</button>
+  </header>
+  <aside id="left">
+    <div class="ph">INCIDENTS <span class="cnt" id="callCnt">0</span><span class="ph-r" id="pendCnt"></span></div>
+    <div id="calls" class="scroll"></div>
+  </aside>
+  <main id="mapwrap">
+    <canvas id="map"></canvas>
+    <div id="banner" class="hidden"></div>
+    <div id="hint" class="hidden"></div>
+    <div id="detail" class="hidden"></div>
+    <div id="toasts"></div>
+    <div id="mapctl">
+      <button id="fitBtn" title="Fit jurisdiction (F)">⤢</button>
+      <button id="zinBtn" title="Zoom in">＋</button>
+      <button id="zoutBtn" title="Zoom out">－</button>
+    </div>
+    <div id="edge"></div>
+  </main>
+  <aside id="right">
+    <div class="ph">UNITS <span class="cnt" id="unitCnt">0</span>
+      <span class="ph-r filters" id="ufilter"><b data-f="all" class="on">ALL</b><b data-f="avail">10-8</b><b data-f="busy">BUSY</b></span></div>
+    <div id="units" class="scroll"></div>
+  </aside>
+  <footer id="radio">
+    <div class="ph">📻 RADIO · LSSD COUNTY-WIDE
+      <span class="tx" id="tx"><span class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><b id="txWho">CH. 1 CLEAR</b></span>
+      <span class="ph-r mono" id="rate"></span></div>
+    <div class="rbody">
+      <div id="log" class="scroll mono"></div>
+      <div class="bwrap"><div class="bhead">COMMITTED UNITS <span class="cnt" id="boardCnt">0</span></div><div id="board" class="scroll"></div></div>
+    </div>
+  </footer>
+</div>
+
+<div id="modal" class="hidden"><div class="mbox" id="mbox"></div></div>
+
+<div id="title">
+  <div class="tbg"></div>
+  <div class="tcard">
+    <svg class="tbadge" viewBox="-50 -50 100 100"><use href="#star"/></svg>
+    <div class="t1">SCC</div>
+    <div class="t2">SHERIFF'S COMMUNICATIONS CENTER</div>
+    <div class="t3">Los Santos County Sheriff's Department · Dispatch Operations</div>
+    <div class="tbtns" id="tbtns"></div>
+    <div class="tmeta" id="tmeta"></div>
+    <div class="tdaily" id="tdaily"></div>
+  </div>
+  <div class="tfoot">A fan-made dispatch tycoon. Original map &amp; art. Not affiliated with Rockstar Games or any real agency.</div>
+</div>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <g id="star">
+      <circle r="47" fill="#1d2a1f" stroke="#c9a23a" stroke-width="3"/>
+      <path fill="#f2c14e" stroke="#7a5a12" stroke-width="2" d="M0,-42 L10,-17 L36,-21 L20,0 L36,21 L10,17 L0,42 L-10,17 L-36,21 L-20,0 L-36,-21 L-10,-17 Z"/>
+      <circle r="13" fill="#1d2a1f" stroke="#7a5a12" stroke-width="2"/>
+      <text y="4.5" text-anchor="middle" font-size="11" font-weight="800" fill="#f2c14e" font-family="Segoe UI">LS</text>
+    </g>
+  </defs>
+</svg>
+
+<script src="js/data.js?v=4"></script>
+<script src="js/streets.js?v=4"></script>
+<script src="js/game.js?v=4"></script>
+<script src="js/roads.js?v=4"></script>
+<script src="js/goals.js?v=4"></script>
+<script src="js/audio.js?v=4"></script>
+<script src="js/map.js?v=4"></script>
+<script src="js/ui.js?v=4"></script>
+<script src="js/main.js?v=4"></script>
+</body>
+</html>
