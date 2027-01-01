@@ -255,7 +255,12 @@
     return true;
   };
   S.typeCap = (type) => S.STATION_CAPS[type] || Infinity;
-  S.typeFull = (sid, type) => !TYPES[type].team && S.typeCount(sid, type) >= S.typeCap(type);
+  S.certCount = (cert) => S.st.units.filter((u) => S.hasCert(u, cert)).length;
+  S.typeFull = (sid, type) => {
+    const C = S.CERTS[type];
+    if (C && C.max) return S.certCount(type) >= C.max; // county-wide certification limit (AED)
+    return !TYPES[type].team && S.typeCount(sid, type) >= S.typeCap(type);
+  };
   S.teamOf = (type) => TYPES[type] && TYPES[type].team;
   S.teamCount = (team) => S.st.units.filter((u) => TYPES[u.type].team === team).length;
   S.teamFull = (type) => { const tm = S.teamOf(type); return !!tm && TYPES[TYPES[type].from] && TYPES[TYPES[type].from].team !== tm && S.teamCount(tm) >= S.TEAMS[tm].max; };
