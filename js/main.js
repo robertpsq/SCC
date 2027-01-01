@@ -35,6 +35,8 @@
         case 'dailyNew': U.toast('NEW DAILY CHALLENGES', 'A new day, three new challenges. Press G.', 'good'); break;
         case 'ach': snd('rank'); U.toast('COMMENDATION AWARDED', `${e.data.icon} ${e.data.name} · +${e.data.coins} 🪙`, 'good'); break;
         case 'weather': if (!['clear', 'cloudy'].includes(e.data.id)) U.toast(`${e.data.icon} WEATHER: ${e.data.name.toUpperCase()}`, e.data.desc, 'warn'); break;
+        case 'weekly': snd('rank'); U.toast('WEEKLY CONTRACT COMPLETE', `${e.data.txt} · +$${e.data.cash.toLocaleString()} · +${e.data.coins} 🪙`, 'good'); break;
+        case 'unitcrash': snd('bad'); U.toast('UNIT COLLISION', `${e.data.cs} crashed running Code. Consider sending low-priority calls as Responding.`, 'bad'); break;
         case 'ticket': S.map.float(e.data.x, e.data.y, '+$' + e.data.amt, '#3ee08f'); break;
         case 'buy': snd('buy', 100); break;
         case 'hour': break;

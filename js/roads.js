@@ -185,18 +185,18 @@
     const a = R.nearest(ax, ay), b = R.nearest(bx, by);
     const direct = Math.hypot(ax - bx, ay - by);
     const snapA = Math.hypot(xs[a] - ax, ys[a] - ay), snapB = Math.hypot(xs[b] - bx, ys[b] - by);
-    if (direct < snapA + snapB + 10) return { pts: [[ax, ay], [bx, by]], f: [1], tn: b };
+    if (direct < snapA + snapB + 10) return { pts: [[ax, ay], [bx, by]], f: [1], k: [0], tn: b };
     const fld = R.field(b);
-    const pts = [[ax, ay], [xs[a], ys[a]]], f = [1];
+    const pts = [[ax, ay], [xs[a], ys[a]]], f = [1], k = [0];
     let v = a, guard = 0;
     while (v !== b && guard++ < 5000) {
       const w = fld.next[v]; if (w < 0) break;
       const e = adj[v].find((q) => q[0] === w);
-      f.push(e ? FACT[e[2]] : 1);
+      f.push(e ? FACT[e[2]] : 1); k.push(e ? e[2] : 0);
       pts.push([xs[w], ys[w]]); v = w;
     }
-    pts.push([bx, by]); f.push(1);
-    return { pts, f, tn: b };
+    pts.push([bx, by]); f.push(1); k.push(0);
+    return { pts, f, k, tn: b };
   };
   // random walk for fleeing vehicles
   R.neighbors = (i) => adj[i].map((e) => e[0]);

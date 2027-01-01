@@ -1,5 +1,7 @@
 # SCC — Sheriff's Communications Center
 
+Created by **cirano**.
+
 A dispatch tycoon game: run the LSSD dispatch console for Los Santos County. Start in Davis, then grow until you cover the whole county up to Paleto Bay.
 
 ## Play
@@ -14,7 +16,7 @@ Progress is stored in the browser's `localStorage` (per site), so each player ke
 Saves are **forward-compatible**. On load, `S.migrate()` (in `js/game.js`) fills in new fields from defaults and drops anything the current build no longer knows. Routes are rebuilt, so updating the game never wipes players' progress.
 
 When you publish an update:
-1. Bump `?v=N` on the script/style tags in `index.html` (search-and-replace `?v=4`), so browsers fetch the new files instead of cached ones.
+1. Bump `?v=N` on the script/style tags in `index.html` (search-and-replace `?v=6`), so browsers fetch the new files instead of cached ones.
 2. If you change the *shape* of the save in a way defaults can't cover, bump `S.SAVE_VERSION` and add a step to `S.migrate()`.
 3. Don't rename the `scc_*` keys, or everyone's saves will appear empty.
 

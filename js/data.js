@@ -299,7 +299,7 @@ SCC.SERGEANTS = [
 
 SCC.UPGRADES = [
   { id: 'e911', name: 'Enhanced 911 Call-Taking', desc: 'Call-takers keep RPs on the line longer. +15% hold time per level.', costs: [4000, 12000, 30000], rank: [0,2,4] },
-  { id: 'driving', name: 'EVOC Code 3 Driving Course', desc: 'Emergency vehicle operations training. +10% unit speed per level.', costs: [6000, 18000, 45000], rank: [1,3,5] },
+  { id: 'driving', name: 'EVOC Pursuit Driving Course', desc: 'Emergency vehicle operations training. +10% unit speed per level.', costs: [6000, 18000, 45000], rank: [1,3,5] },
   { id: 'training', name: 'Advanced Academy Training', desc: '+4% success chance on every call per level.', costs: [8000, 22000, 50000], rank: [1,3,5] },
   { id: 'reports', name: 'Mobile Report Writing', desc: 'MDTs in every car. -12% time on scene per level.', costs: [5000, 15000, 35000], rank: [1,2,4] },
   { id: 'lobby', name: 'Board of Supervisors Lobbying', desc: '+20% hourly county budget per level.', costs: [10000, 30000, 70000], rank: [1,3,5] },
@@ -309,6 +309,8 @@ SCC.UPGRADES = [
 
 // Patrol enforcement: what idle units do on their own
 SCC.PATROL_UPS = [
+  { id: 'breakroom', name: 'Station Break Room & Gym', desc: 'Deputies recover from fatigue faster. -30% break time per level.', costs: [4000, 12000], rank: [0, 2] },
+  { id: 'evoc', name: 'Emergency Driving Refresher', desc: 'Annual driving refresher. -40% chance of a collision while running Code, per level.', costs: [6000, 16000], rank: [1, 3] },
   { id: 'ecite', name: 'Electronic Citation Devices', desc: 'Handheld e-citation printers. -20% time per traffic stop per level.', costs: [3000, 9000], rank: [0, 2] },
   { id: 'otsgrant', name: 'OTS Traffic Safety Grant', desc: 'State grant money for traffic enforcement. +25% ticket revenue per level.', costs: [5000, 14000, 32000], rank: [0, 2, 4] },
   { id: 'alpr', name: 'ALPR Cameras on Patrol Cars', desc: 'Plate readers flag stolen and wanted vehicles. +20% more self-initiated activity and more 10-29V recoveries per level.', costs: [7000, 20000], rank: [1, 3] },

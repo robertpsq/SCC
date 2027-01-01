@@ -17,13 +17,14 @@
     if (u.state === 'patrol') return '10-8 PATROL';
     if (u.state === 'stop') return '10-6 STOP';
     if (u.state === 'transport') return '10-15 TRANSPORT';
+    if (u.state === 'break') return '10-7 BREAK';
     if (u.state === 'enroute') { const c = S.getCall(u.call); return '10-4 ▸ ' + (c ? c.code : ''); }
     if (u.state === 'onscene') { const c = S.getCall(u.call); return '10-97 ' + (c ? c.code : ''); }
     if (u.state === 'oos') return '10-7 ' + mmss(u.oos);
     if (u.state === 'down') return '998 DOWN';
     return u.state;
   };
-  function stateCls(u) { return u.state === 'avail' && TYPES[u.type].standby ? 'standby' : u.state === 'patrol' ? 'avail' : u.state; }
+  function stateCls(u) { return u.state === 'avail' && TYPES[u.type].standby ? 'standby' : u.state === 'patrol' ? 'avail' : u.state === 'break' ? 'oos' : u.state; }
 
   // ---------- selection ----------
   U.selectCall = function (id) {
@@ -127,7 +128,7 @@
     const st = S.st;
     $('dayLbl').textContent = 'DAY ' + st.day + (S.isNight() ? ' · NIGHT' : '');
     $('clock').textContent = S.fmtClock(st.clock);
-    const wx = S.wx(); const wt = `${wx.icon} ${wx.name.toUpperCase()}`; const we = $('wxLbl'); if (we && we.textContent !== wt) { we.textContent = wt; we.title = wx.desc; }
+    const wx = S.wx(); const lv = S.trafficLevel(); const wt = `${wx.icon} ${wx.name.toUpperCase()}` + (lv > 0.35 ? ' · 🚗 RUSH HOUR' : ''); const we = $('wxLbl'); if (we && we.textContent !== wt) { we.textContent = wt; we.title = wx.desc; }
     $('money').textContent = money(st.money);
     $('money').style.color = st.money < 0 ? 'var(--p1)' : '';
     const net = S.income() - S.payroll();
@@ -173,6 +174,8 @@
         col = c.result && c.result.ok ? 'var(--green)' : 'var(--p1)';
       } else if (c.state === 'pending') {
         status = `AWAITING UNITS · ${mmss(c.hold)}`; col = c.hold / c.holdMax < 0.3 ? 'var(--p1)' : 'var(--text)'; bar = c.hold / c.holdMax;
+      } else if (c.state === 'aid') {
+        status = `${c.agency} HANDLING · MUTUAL AID`; col = 'var(--dim)'; bar = null;
       } else if (c.state === 'backup') {
         status = c.wait === 'assist' ? `REQ ${c.want.map((w) => S.CAPS[w].short).join('/')} · ${mmss(c.hold)}` : `BACKUP REQUESTED · ${mmss(c.hold)}`;
         col = 'var(--p2)'; bar = c.hold / c.holdMax;
@@ -215,8 +218,8 @@
         const pickable = call ? canPick(u, call) : true;
         const eta = call && pickable ? `<span class="eta">${mmss(S.eta(u, call.x, call.y))}</span>` : '';
         h += `<div class="unit ${U.selUnits.has(u.id) ? 'sel' : ''} ${call && !pickable ? 'no' : ''}" data-id="${u.id}" title="${u.long} — ${t.vehicle}">
-          <span class="dot" style="background:${S.map.TYPE_COL[u.type]}"></span><span class="cs">${u.cs}</span>
-          <span class="ty">${t.name}${eta}</span><span class="ust ${stateCls(u)}">${U.stateName(u)}</span></div>`;
+          <span class="dot" style="background:${S.map.TYPE_COL[u.type]}"></span><span class="cs">${u.cs}${u.partner ? '<sup class="pb">2</sup>' : ''}</span>
+          <span class="ty">${t.name}${eta}</span><span class="ust ${stateCls(u)}">${U.stateName(u)}</span>${t.standby ? '' : `<i class="fat" title="Fatigue ${Math.round(u.fat || 0)}%" style="--f:${Math.round(u.fat || 0)}%;--fc:${(u.fat || 0) >= 70 ? 'var(--p1)' : (u.fat || 0) >= 45 ? 'var(--gold)' : 'var(--green)'}"></i>`}</div>`;
       }
     }
     setHTML($('units'), h);
@@ -287,6 +290,7 @@
       else if (caps.some((k) => c.req[k] && (isSel ? true : need[k] > 0))) { const k = caps.find((q) => c.req[q]); role = `Fills ${S.CAPS[k].short} slot`; rc = S.CAPS[k].color; }
       else if (caps.some((k) => c.bonus.includes(k))) { const k = caps.find((q) => c.bonus.includes(q)); role = `+${S.CAPS[k].short} support`; rc = S.CAPS[k].color; }
       else if (delta > 0.04) { role = 'Substitute'; rc = 'var(--dim)'; }
+      if (un.partner && !standby) role += ' · 2-deputy car';
       rows.push({ un, isSel, standby, delta, role, rc, eta: S.eta(un, c.x, c.y) });
     }
     // Order is fixed when the card opens, so rows don't jump under the cursor when units are ticked.
@@ -328,6 +332,12 @@
       <div class="picker" id="picker">${picker}</div>
       <div class="chance"><span class="pct" style="color:${pcol}">${pct}%</span><div class="bar"><i style="width:${pct}%;background:${pcol}"></i></div><span style="color:var(--dim);font-size:11px">chance of success</span></div>
       <div class="warnline warnslot" title="${warn.join(' ')}">${warn.length ? '⚠ ' + warn.join(' · ') : ''}</div>
+      <div class="resp">
+        <span>RESPONSE</span>
+        <button class="rbtn ${S.isCode3(c) ? 'on c3' : ''}" data-act="c3" data-id="1" title="Code: lights &amp; siren. Faster, cuts through traffic, small collision risk">CODE</button>
+        <button class="rbtn ${S.isCode3(c) ? '' : 'on'}" data-act="c3" data-id="0" title="Responding: normal driving, no lights &amp; siren. ~15% slower, no collision risk">RESPONDING</button>
+        ${c.state === 'pending' && !c.major && !assigned.length ? `<button class="rbtn aid" data-act="aid" ${S.st.money >= S.aidCost(c) ? '' : 'disabled'} title="Hand this call to ${S.aidAgency(c)}. No reward, small trust cost — but it won't fail.">🤝 ${S.aidAgency(c)} · ${money(S.aidCost(c))}</button>` : ''}
+      </div>
       <div class="btnrow">
         <button class="btn" data-act="rec" title="Select the best nearby units automatically">AUTO-PICK <small>[R]</small></button>
         <button class="btn go ${c.pr === 1 ? 'p1' : ''}" data-act="disp" ${sel.length ? '' : 'disabled'} style="flex:1.6">${sel.length ? `${assigned.length ? 'SEND' : 'DISPATCH'} ${sel.length} UNIT${sel.length > 1 ? 'S' : ''}` : 'PICK AT LEAST 1 UNIT'} <small>[D]</small></button>
@@ -338,13 +348,13 @@
   function renderBoard() {
     const st = S.st;
     const busy = st.units.filter((u) => u.state !== 'avail' && u.state !== 'patrol').sort((a, b) => {
-      const o = { down: 0, onscene: 1, enroute: 2, stop: 3, transport: 4, oos: 5, returning: 6 };
+      const o = { down: 0, onscene: 1, enroute: 2, stop: 3, transport: 4, oos: 5, break: 6, returning: 7 };
       return o[a.state] - o[b.state] || (b.lastT || 0) - (a.lastT || 0);
     });
     let h = '';
     for (const u of busy) {
       const c = u.call ? S.getCall(u.call) : null;
-      const asg = c ? `<span style="color:${S.map.PR_COL[c.pr]}">${c.code}</span> · ${c.loc}` : u.state === 'stop' ? `Self-initiated · ${u.act ? u.act.place : ''}` : u.state === 'transport' ? `▸ ${S.STMAP[u.st].name} with prisoner` : u.state === 'returning' ? `▸ ${S.STMAP[u.st].name}` : u.state === 'oos' ? 'Out of service' : u.state === 'down' ? '<span style="color:var(--p1)">DEPUTY DOWN</span>' : '';
+      const asg = c ? `<span style="color:${S.map.PR_COL[c.pr]}">${c.code}</span> · ${c.loc}` : u.state === 'stop' ? `Self-initiated · ${u.act ? u.act.place : ''}` : u.state === 'break' ? `Meal break · ${S.STMAP[u.st].name}` : u.state === 'transport' ? `▸ ${S.STMAP[u.st].name} with prisoner` : u.state === 'returning' ? `▸ ${S.STMAP[u.st].name}` : u.state === 'oos' ? 'Out of service' : u.state === 'down' ? '<span style="color:var(--p1)">DEPUTY DOWN</span>' : '';
       const recent = u.lastT !== undefined && st.clock - u.lastT < 2;
       h += `<div class="brow ${recent ? 'live' : ''}" data-uid="${u.id}">
         <span class="dot" style="background:${S.map.TYPE_COL[u.type]}"></span><b class="mono">${u.cs}</b>
@@ -480,7 +490,8 @@
       }
       body += '</div><h4 style="color:var(--dim);letter-spacing:1.4px;font-size:10px;margin:16px 0 6px">UNITS AT THIS STATION</h4><table class="rec">';
       for (const u of S.stationUnits(sid)) {
-        body += `<tr><td><b class="mono">${u.cs}</b> · ${TYPES[u.type].name}</td><td>${U.stateName(u)} ${S.isAvail(u) && st.units.length > 1 ? `<button class="btn" style="padding:3px 8px;flex:none;font-size:10px" data-act="sell" data-id="${u.id}">DECOMMISSION +${money((u.value || 0) * 0.4)}</button>` : ''}</td></tr>`;
+        const pbtn = S.PARTNER_TYPES.includes(u.type) ? (u.partner ? `<button class="btn" style="padding:3px 8px;flex:none;font-size:10px" data-act="unpartner" data-id="${u.id}" title="Back to a one-deputy car (lower payroll)">👥 PARTNERED ✕</button>` : `<button class="btn" style="padding:3px 8px;flex:none;font-size:10px" data-act="partner" data-id="${u.id}" ${st.money >= S.partnerCost() ? '' : 'disabled'} title="Add a second deputy: better odds on calls, stops, arrests and warrants; safer and less fatigue. Payroll x1.6 for this unit.">+ PARTNER ${money(S.partnerCost())}</button>`) : '';
+        body += `<tr><td><b class="mono">${u.cs}</b>${u.partner ? ' <span class="pbadge" title="Two-deputy car">👥</span>' : ''} · ${TYPES[u.type].name}</td><td>${U.stateName(u)} ${pbtn} ${S.isAvail(u) && st.units.length > 1 ? `<button class="btn" style="padding:3px 8px;flex:none;font-size:10px" data-act="sell" data-id="${u.id}">DECOMMISSION +${money((u.value || 0) * 0.4)}</button>` : ''}</td></tr>`;
       }
       body += '</table>';
     } else if (U.hqTab === 'equip') {
@@ -619,6 +630,11 @@
     const got = G.ACH.filter((a) => m.ach[a.id]).length;
     let h = `<div class="mhead"><h2>GOALS</h2><span class="sp"></span><span style="color:var(--dim);margin-right:12px">Challenge Coins: <b style="color:var(--gold)">${m.coins} 🪙</b></span><button class="mclose" data-act="mclose">✕</button></div><div class="mbody">`;
     h += `<div class="dailybox">${U.dailyHtml(false)}</div>`;
+    const wk = S.goals.week();
+    h += `<div class="dailybox weekly"><div class="dhead"><b>WEEKLY CONTRACTS</b><span>New contracts every Monday</span></div>` + wk.list.map((c) => {
+      const rw = S.goals.weekReward(c), pct = Math.round((c.prog / c.n) * 100);
+      return `<div class="dch ${c.done ? 'done' : ''}"><div class="dtx"><span>${c.done ? '✔ ' : ''}${S.goals.text(c)}</span><span class="drw">${money(rw.cash)} + ${rw.coins} 🪙</span></div><div class="bar"><i style="width:${pct}%"></i></div><div class="dpg mono">${c.prog.toLocaleString()} / ${c.n.toLocaleString()}</div></div>`;
+    }).join('') + '</div>';
     h += `<h4 style="color:var(--dim);letter-spacing:1.4px;font-size:10px;margin:18px 0 8px">COMMENDATIONS · ${got}/${G.ACH.length} · kept forever, even after retiring a watch</h4><div class="grid achgrid">`;
     for (const a of G.ACH) {
       const have = !!m.ach[a.id], p = G.progressOf(a);
@@ -643,6 +659,7 @@
       <h4>DISPATCHING</h4><p>Select a call. Its card lists every unit you can send, with its ETA, its role on this call and <b>how many % it adds</b> to your chance of success. Tick the units you want (or click them on the map or roster), then press <b>DISPATCH</b> (<kbd>D</kbd>). <b>AUTO-PICK</b> (<kbd>R</kbd>) chooses the best nearby units for you. Each call lists its <b>required</b> units and <b>optional support</b>. Missing or substitute units lower the success estimate. Higher-priority calls can pull units that are still en route to lower-priority ones.</p>
       <h4>SUSPECTS</h4><p>When deputies arrive they report the suspect: <b style="color:var(--green)">on scene</b>, <b style="color:var(--p2)">running</b> (send a K-9 or Aero) or <b style="color:var(--purple)">GOA</b> (send a Detective to investigate). Deputies will radio for what they need, so watch for amber requests.</p>
       <h4>PATROL</h4><p>Units that aren't on a call patrol their area. They make traffic stops, write tickets, make arrests and serve warrants, all of which earn money. They stay available, so dispatching them just ends the stop. Arrests tie the unit up for a <b>10-15</b> transport to the station. Upgrade patrol in <b>HQ › Patrol Enforcement</b>.</p>
+      <h4>PARTNERS &amp; RESPONSE</h4><p>Give patrol cars a <b>second deputy</b> (HQ › Fleet). Two-deputy units do better on calls, arrests and warrants, get hurt less and tire more slowly, but cost 1.6× the payroll. On each call choose <b>CODE</b> (lights &amp; siren: fast, small collision risk) or <b>RESPONDING</b> (normal driving: slower, safe). Tired deputies (the fatigue bar next to each unit) take a <b>10-7</b> break at their station.</p>
       <h4>GROWING THE DEPARTMENT</h4><p>Open <b>HQ</b> (<kbd>H</kbd>). Hire patrol deputies, then <b>train them into specialists</b>: Traffic, K-9, MET, Detectives, Aero, SPT, SAR and SEB. Arson/Explosives techs come from SEB. SEB stays on standby for tactical calls only. Buy equipment and qualifications for each class, sign contracts to expand from Davis across the county to Paleto Bay, and install <b>CAD Auto-Dispatch</b> to automate the routine work.</p>
       <h4>PRESTIGE</h4><p>Each area you open gets its own <b>Field Sergeant</b>, chosen by you. At <b>${S.RANKS[S.PRESTIGE_RANK].name}</b> you can retire the watch for <b>Challenge Coins</b>, which buy permanent perks.</p>
       <h4>RADIO</h4><p>The radio shows every transmission and a live board of committed units. Deputies use 10-codes: <b>10-4</b> acknowledged, <b>10-97</b> on scene, <b>10-15</b> prisoner in custody, <b>10-98</b> finished, <b>10-19</b> returning, <b>10-8</b> in service, <b>10-7</b> out of service. Listen for <b style="color:var(--p1)">997</b> (urgent backup), <b style="color:var(--p1)">998</b> (deputy in a shootout) and <b style="color:var(--p1)">999</b> (all units respond). Press <kbd>C</kbd> for the full code list.</p>
@@ -711,6 +728,8 @@
     switch (act) {
       case 'close': U.clearSel(); break;
       case 'rec': U.recommend(); break;
+      case 'c3': if (U.selCall) { S.setCode3(U.selCall, id === '1'); S.audio.play('click'); } break;
+      case 'aid': if (U.selCall && S.requestAid(U.selCall)) { U.selUnits.clear(); U.toast('MUTUAL AID', 'Another agency is taking the call.', 'good'); } break;
       case 'disp': U.dispatchSel(); break;
       case 'mclose': U.closeModal(); break;
       case 'hqTab': U.hqTab = id; hq = true; break;
@@ -721,6 +740,8 @@
       case 'buyUnit': S.buyUnit(id, U.hqStation); hq = true; break;
       case 'promote': { const c = S.promoteCandidates(id, U.hqStation); if (c.length) S.promote(c[0].id, id); hq = true; break; }
       case 'sell': S.sellUnit(+id); hq = true; break;
+      case 'partner': if (S.addPartner(+id)) S.audio.play('buy'); hq = true; break;
+      case 'unpartner': S.removePartner(+id); hq = true; break;
       case 'classUp': S.buyClassUp(U.equipType, id); hq = true; break;
       case 'upgrade': S.buyUpgrade(id); hq = true; break;
       case 'auto': S.buyAuto(); hq = true; break;

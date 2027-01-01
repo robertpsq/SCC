@@ -147,54 +147,8 @@
     for (let y = Math.floor(wy0 / step) * step; y < wy1; y += step) { const [, sy] = toScreen(0, y); ctx.moveTo(0, sy); ctx.lineTo(W, sy); }
     ctx.stroke();
 
-    // land glow
-    ctx.save();
-    ctx.shadowColor = 'rgba(60,160,220,0.35)'; ctx.shadowBlur = 24;
-    for (const z of S.ZONES) { path(z.poly); ctx.fillStyle = '#0c1826'; ctx.fill(); }
-    ctx.restore();
-
-    for (const z of S.ZONES) {
-      const owned = st.zones[z.id];
-      path(z.poly);
-      ctx.fillStyle = owned ? ZONE_TINT[z.id] : '#0a121c';
-      ctx.fill();
-      // city blocks / terrain texture
-      ctx.save(); path(z.poly); ctx.clip();
-      {
-        ctx.strokeStyle = owned ? 'rgba(180,200,160,0.08)' : 'rgba(180,200,160,0.03)';
-        ctx.lineWidth = 1;
-        for (const m of MOUNTAINS) {
-          for (let i = 1; i <= m.n; i++) {
-            ctx.beginPath();
-            for (let a = 0; a <= 24; a++) {
-              const ang = (a / 24) * Math.PI * 2;
-              const rr = (m.r * i) / m.n * (1 + 0.12 * Math.sin(ang * 3 + m.x) + 0.06 * Math.cos(ang * 5 + m.y));
-              const [sx, sy] = toScreen(m.x + Math.cos(ang) * rr, m.y + Math.sin(ang) * rr * 0.8);
-              a ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy);
-            }
-            ctx.stroke();
-          }
-        }
-      }
-      if (!owned) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.025)'; ctx.lineWidth = 6; ctx.beginPath();
-        for (let i = -H; i < W + H; i += 22) { ctx.moveTo(i, 0); ctx.lineTo(i - H, H); }
-        ctx.stroke();
-      }
-      ctx.restore();
-      path(z.poly);
-      ctx.strokeStyle = owned ? 'rgba(242,193,78,0.45)' : 'rgba(90,120,150,0.25)';
-      ctx.lineWidth = owned ? 1.5 : 1;
-      ctx.setLineDash(owned ? [] : [4, 4]);
-      ctx.stroke(); ctx.setLineDash([]);
-    }
-    // water
-    for (const w of S.WATER) {
-      const [sx, sy] = toScreen(w.x, w.y);
-      ctx.beginPath(); ctx.ellipse(sx, sy, w.rx * cam.z, w.ry * cam.z, -0.15, 0, Math.PI * 2);
-      ctx.fillStyle = '#071a2e'; ctx.fill(); ctx.strokeStyle = 'rgba(70,150,210,0.45)'; ctx.lineWidth = 1.2; ctx.stroke();
-      if (cam.z > 0.8) label(w.name.toUpperCase(), sx, sy, 'rgba(110,170,220,0.5)', 10, 3);
-    }
+    // ---- terrain (world-space cached paths) ----
+    drawTerrain(st);
     // roads (generated network) — drawn in world space with cached Path2D objects
     drawRoads();
     // night tint
@@ -305,7 +259,7 @@
       if (sx < -30 || sy < -30 || sx > W + 30 || sy > H + 30) continue;
       const col = TYPE_COL[u.type];
       const sel = S.ui.selUnits.has(u.id);
-      const atStation = u.state === 'avail';
+      const atStation = u.state === 'avail' || (u.state === 'break' && Math.hypot(u.x - S.STMAP[u.st].x, u.y - S.STMAP[u.st].y) < 4);
       if (u.state === 'down') {
         ctx.fillStyle = (t * 3) % 1 < 0.5 ? '#ff4d5e' : '#fff';
         ctx.font = 'bold 14px Segoe UI'; ctx.textAlign = 'center'; ctx.fillText('✚', sx, sy + 5);
@@ -319,25 +273,11 @@
         ctx.fillStyle = ph ? 'rgba(255,60,60,0.9)' : 'rgba(60,120,255,0.9)';
         ctx.beginPath(); ctx.arc(sx, sy, 9 + (ph ? 2 : 0), 0, 7); ctx.globalAlpha = 0.25; ctx.fill(); ctx.globalAlpha = 1;
       }
-      if (u.type === 'air') {
-        ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.PI / 4);
-        ctx.fillStyle = col; ctx.fillRect(-5, -5, 10, 10);
-        ctx.restore();
-        ctx.strokeStyle = 'rgba(56,189,248,0.5)'; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.arc(sx, sy, 9 + Math.sin(t * 20) * 1, 0, 7); ctx.stroke();
-      } else {
-        roundRect(sx - 5, sy - 4, 10, 8, 2);
-        ctx.fillStyle = col; ctx.fill();
-        ctx.strokeStyle = '#04070c'; ctx.lineWidth = 1; ctx.stroke();
-        if ((u.state === 'enroute' || u.state === 'stop') && (t * 4) % 1 < 0.5) { // light bar
-          ctx.fillStyle = '#ff3b3b'; ctx.fillRect(sx - 4, sy - 6, 3, 2);
-          ctx.fillStyle = '#3b82ff'; ctx.fillRect(sx + 1, sy - 6, 3, 2);
-        }
-      }
+      drawVehicle(u, sx, sy, col);
       if (sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(sx, sy, 10, 0, 7); ctx.stroke(); }
       if (cam.z > 1.5 || sel || (hover && hover.obj === u)) {
         ctx.font = '9px Consolas'; ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(220,235,250,0.85)';
-        ctx.fillText(u.cs, sx + 8, sy + 3);
+        ctx.fillText(u.cs + (u.partner ? ' ²' : ''), sx + 8, sy + 3);
       }
       ctx.globalAlpha = 1;
     }
@@ -397,6 +337,99 @@
     roadPaths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
     for (const [a, b, k] of R.edges) { roadPaths[k].moveTo(R.xs[a], R.ys[a]); roadPaths[k].lineTo(R.xs[b], R.ys[b]); }
   }
+  // ---------- terrain ----------
+  let TP = null;
+  const COVER_COL = { forest: '#0f2019', scrub: '#15201b', desert: '#27231a', farm: '#1c2417', sand: '#3a3322', park: '#11291d', tarmac: '#1a1f27', industry: '#161c24' };
+  const FIELD_COL = ['#223019', '#2c2b19', '#1d2a1b', '#302818'];
+  function buildTerrainPaths() {
+    const T = S.terrain; T.build();
+    const poly = (p) => { const q = new Path2D(); p.forEach(([x, y], i) => (i ? q.lineTo(x, y) : q.moveTo(x, y))); q.closePath(); return q; };
+    TP = { coast: poly(T.coast), cover: {}, dots: {}, fields: FIELD_COL.map(() => new Path2D()), bLow: new Path2D(), bHigh: new Path2D(), bTown: new Path2D(), zones: {}, runway: new Path2D(), cont: new Path2D(), rivers: [], lakes: new Path2D() };
+    for (const c of T.COVER) { if (!TP.cover[c.k]) TP.cover[c.k] = new Path2D(); TP.cover[c.k].addPath(poly(c.pts)); }
+    for (const k in T.dots) { const p = new Path2D(); for (const [x, y, r] of T.dots[k]) p.rect(x - r / 2, y - r / 2, r, r); TP.dots[k] = p; }
+    for (const [x, y, w, h, c] of T.fields) TP.fields[c].rect(x, y, w - 1, h - 1);
+    for (const [x, y, w, h] of T.buildings.low) TP.bLow.rect(x, y, w, h);
+    for (const [x, y, w, h] of T.buildings.high) TP.bHigh.rect(x, y, w, h);
+    for (const [x, y, w, h] of T.buildings.town) TP.bTown.rect(x, y, w, h);
+    for (const z of S.ZONES) TP.zones[z.id] = poly(z.poly);
+    for (const [x1, y1, x2, y2] of T.RUNWAYS) { TP.runway.moveTo(x1, y1); TP.runway.lineTo(x2, y2); }
+    for (const pk of T.PEAKS) for (let i = 1; i <= pk.n; i++) {
+      for (let a = 0; a <= 36; a++) {
+        const ang = (a / 36) * Math.PI * 2;
+        const rr = ((pk.r * i) / pk.n) * (1 + 0.14 * Math.sin(ang * 3 + pk.x) + 0.07 * Math.cos(ang * 5 + pk.y + i));
+        const x = pk.x + Math.cos(ang) * rr, y = pk.y + Math.sin(ang) * rr * 0.78;
+        a ? TP.cont.lineTo(x, y) : TP.cont.moveTo(x, y);
+      }
+    }
+    for (const r of T.RIVERS) { const p = new Path2D(); r.pts.forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y))); TP.rivers.push({ p, r }); }
+    const lake = (w) => { for (let a = 0; a <= 40; a++) { const ang = (a / 40) * Math.PI * 2, k = 0.94 + 0.06 * Math.sin(ang * 4 + w.x); const x = w.x + Math.cos(ang) * w.rx * k, y = w.y + Math.sin(ang) * w.ry * k; a ? TP.lakes.lineTo(x, y) : TP.lakes.moveTo(x, y); } TP.lakes.closePath(); };
+    for (const w of S.WATER) lake(w);
+    for (const w of T.LAKES) lake(w);
+  }
+  function drawTerrain(st) {
+    if (!TP) buildTerrainPaths();
+    const T = S.terrain, px = 1 / cam.z;
+    ctx.save(); worldTransform();
+    // coastline glow, surf line, sand edge and land
+    ctx.save(); ctx.shadowColor = 'rgba(60,160,220,0.35)'; ctx.shadowBlur = 22 * dpr; ctx.fillStyle = '#121c26'; ctx.fill(TP.coast); ctx.restore();
+    ctx.strokeStyle = 'rgba(120,190,230,0.22)'; ctx.lineWidth = 7 * px; ctx.stroke(TP.coast);
+    ctx.strokeStyle = '#3a3322'; ctx.lineWidth = Math.max(2.2, 3 * Math.min(cam.z, 2)) * px; ctx.stroke(TP.coast);
+    ctx.fillStyle = '#121c26'; ctx.fill(TP.coast);
+    ctx.save(); ctx.clip(TP.coast);
+    for (const k in TP.cover) { ctx.fillStyle = COVER_COL[k]; ctx.fill(TP.cover[k]); }
+    FIELD_COL.forEach((c, i) => { ctx.fillStyle = c; ctx.fill(TP.fields[i]); });
+    if (cam.z > 0.9) {
+      ctx.globalAlpha = Math.min(1, (cam.z - 0.9) * 2);
+      ctx.fillStyle = '#183021'; ctx.fill(TP.dots.forest);
+      ctx.fillStyle = '#1f2a1f'; ctx.fill(TP.dots.scrub);
+      ctx.fillStyle = '#342e1f'; ctx.fill(TP.dots.desert);
+      ctx.globalAlpha = 1;
+    }
+    // mountain contours
+    ctx.strokeStyle = 'rgba(190,210,170,0.09)'; ctx.lineWidth = px; ctx.stroke(TP.cont);
+    // rivers & lakes
+    for (const { p, r } of TP.rivers) {
+      ctx.strokeStyle = r.concrete ? '#22303c' : '#0a2136'; ctx.lineWidth = (r.w + 2) * px * Math.max(1, cam.z * 0.6); ctx.stroke(p);
+      ctx.strokeStyle = r.concrete ? '#0f2a40' : '#0c2a45'; ctx.lineWidth = r.w * px * Math.max(1, cam.z * 0.6) * 0.6; ctx.stroke(p);
+    }
+    ctx.fillStyle = '#081b2f'; ctx.fill(TP.lakes); ctx.strokeStyle = 'rgba(80,160,215,0.4)'; ctx.lineWidth = 1.1 * px; ctx.stroke(TP.lakes);
+    // runways
+    ctx.strokeStyle = '#2a313b'; ctx.lineWidth = 5; ctx.lineCap = 'butt'; ctx.stroke(TP.runway);
+    if (cam.z > 1.4) { ctx.strokeStyle = 'rgba(230,235,240,0.55)'; ctx.lineWidth = 0.35; ctx.setLineDash([3, 3]); ctx.stroke(TP.runway); ctx.setLineDash([]); }
+    // port containers
+    if (cam.z > 1.6) {
+      const [x0, y0, x1, y1] = T.PORT;
+      const cc = ['#5b3a2a', '#2c4a63', '#52572a', '#6b2f33'];
+      for (let y = y0; y < y1; y += 4.5) for (let x = x0; x < x1; x += 9) { ctx.fillStyle = cc[((x * 7 + y * 3) | 0) % 4]; ctx.fillRect(x, y, 7.5, 3); }
+    }
+    // buildings
+    if (cam.z > 0.75) {
+      ctx.globalAlpha = Math.min(1, (cam.z - 0.75) * 1.6);
+      ctx.fillStyle = '#1b2a3a'; ctx.fill(TP.bLow); ctx.fill(TP.bTown);
+      ctx.fillStyle = '#243649'; ctx.fill(TP.bHigh);
+      if (cam.z > 2.2) { ctx.strokeStyle = 'rgba(120,160,200,0.18)'; ctx.lineWidth = 0.3; ctx.stroke(TP.bHigh); }
+      ctx.globalAlpha = 1;
+    }
+    // jurisdiction overlay: unowned areas dimmed & hatched, owned areas outlined in gold
+    for (const z of S.ZONES) {
+      const owned = st.zones[z.id];
+      if (!owned) { ctx.fillStyle = 'rgba(3,6,12,0.55)'; ctx.fill(TP.zones[z.id]); }
+    }
+    ctx.restore();
+    for (const z of S.ZONES) {
+      const owned = st.zones[z.id];
+      ctx.strokeStyle = owned ? 'rgba(242,193,78,0.32)' : 'rgba(110,140,170,0.22)';
+      ctx.lineWidth = (owned ? 1.6 : 1) * px;
+      ctx.setLineDash(owned ? [] : [4 * px, 4 * px]); ctx.stroke(TP.zones[z.id]); ctx.setLineDash([]);
+    }
+    ctx.restore();
+    // labels for terrain features
+    if (cam.z > 0.7) {
+      for (const pk of T.PEAKS) { const [sx, sy] = toScreen(pk.x, pk.y); if (sx > 0 && sy > 0 && sx < W && sy < H) label(pk.name, sx, sy + 3, 'rgba(190,200,175,0.32)', 9, 2); }
+      for (const w of S.WATER.concat(T.LAKES)) { if (w.rx < 15 && cam.z < 1.8) continue; const [sx, sy] = toScreen(w.x, w.y); label(w.name.toUpperCase(), sx, sy + 3, 'rgba(110,170,220,0.5)', 9, 2.5); }
+    }
+    if (cam.z > 1.3) for (const r of T.RIVERS) { const p = r.pts[Math.floor(r.pts.length / 2)]; const [sx, sy] = toScreen(p[0] + 8, p[1]); label(r.name, sx, sy, 'rgba(110,170,220,0.4)', 8, 2); }
+  }
   function worldTransform() { ctx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * (W / 2 - cam.x * cam.z), dpr * (H / 2 - cam.y * cam.z)); }
   function drawRoads() {
     if (!S.roads || !S.roads.nodes) return;
@@ -416,6 +449,13 @@
     ctx.strokeStyle = 'rgba(3,6,11,0.95)'; ctx.lineWidth = Math.max(4, 6 * Math.min(cam.z, 3) * 0.55) * px; ctx.stroke(roadPaths[2]);
     ctx.strokeStyle = 'rgba(242,193,78,0.42)'; ctx.lineWidth = Math.max(2, 3 * Math.min(cam.z, 3) * 0.55) * px; ctx.stroke(roadPaths[2]);
     if (cam.z > 1.6) { ctx.strokeStyle = 'rgba(10,14,20,0.9)'; ctx.setLineDash([4 * px, 5 * px]); ctx.lineWidth = px; ctx.stroke(roadPaths[2]); ctx.setLineDash([]); }
+    // rush-hour congestion tint (freeways red/amber, surface streets amber), pulsing gently
+    const lv = S.trafficLevel ? S.trafficLevel() : 0;
+    if (lv > 0.05) {
+      const pulse = 0.85 + 0.15 * Math.sin(t * 2);
+      ctx.strokeStyle = `rgba(255,${Math.round(150 - 110 * lv)},60,${0.28 * lv * pulse})`; ctx.lineWidth = Math.max(1.6, 2.4 * Math.min(cam.z, 3) * 0.55) * px; ctx.stroke(roadPaths[2]);
+      ctx.strokeStyle = `rgba(255,180,70,${0.22 * lv * pulse})`; ctx.lineWidth = Math.max(1.2, 1.6 * Math.min(cam.z, 3) * 0.6) * px; ctx.stroke(roadPaths[0]);
+    }
     ctx.restore();
     // street names along their longest stretch
     if (cam.z > 2.4) {
@@ -442,6 +482,60 @@
       if (sx > 0 && sy > 0 && sx < W && sy < H) label(r.name.toUpperCase(), sx, sy - 6, 'rgba(242,193,78,0.5)', 9, 1.5);
     }
   }
+  // ---- top-down vehicle icons, rotated to the direction of travel ----
+  const SHAPE = { motor: [9, 3.2], seb: [15, 7], bomb: [15, 7], sar: [14, 6.5], k9: [13, 6.5], spt: [13, 6], sup: [13, 6], det: [12, 5.6] };
+  function drawVehicle(u, sx, sy, col) {
+    const sc = Math.max(0.85, Math.min(1.5, 0.75 + cam.z * 0.18));
+    ctx.save(); ctx.translate(sx, sy); ctx.scale(sc, sc);
+    if (u.type === 'air') {
+      // helicopter: body, tail boom, spinning rotor
+      ctx.rotate((u.hd || 0));
+      ctx.fillStyle = col; ctx.strokeStyle = '#04070c'; ctx.lineWidth = 1;
+      ctx.fillRect(-9, -1, 7, 2);
+      ctx.beginPath(); ctx.ellipse(1, 0, 5, 3.6, 0, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(200,235,255,0.8)'; ctx.beginPath(); ctx.ellipse(3.5, 0, 1.6, 2.4, 0, 0, 7); ctx.fill();
+      ctx.rotate(t * 25);
+      ctx.strokeStyle = 'rgba(220,240,255,0.55)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(9, 0); ctx.moveTo(0, -9); ctx.lineTo(0, 9); ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    ctx.rotate(u.hd || 0);
+    const [L, Wd] = SHAPE[u.type] || [12, 5.8];
+    const moving = u.state === 'enroute' || u.state === 'patrol' || u.state === 'returning' || u.state === 'transport' || u.state === 'break';
+    // shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; roundRect(-L / 2 + 1, -Wd / 2 + 1.2, L, Wd, 1.8); ctx.fill();
+    if (u.type === 'motor') {
+      ctx.fillStyle = col; roundRect(-L / 2, -Wd / 2, L, Wd, 1.5); ctx.fill();
+      ctx.fillStyle = '#e8eef5'; ctx.beginPath(); ctx.arc(-0.5, 0, 1.9, 0, 7); ctx.fill();
+    } else {
+      // body (detectives drive unmarked dark sedans with a colour stripe)
+      ctx.fillStyle = u.type === 'det' ? '#2a3442' : col; roundRect(-L / 2, -Wd / 2, L, Wd, 1.8); ctx.fill();
+      ctx.strokeStyle = '#04070c'; ctx.lineWidth = 0.8; ctx.stroke();
+      if (u.type === 'det') { ctx.fillStyle = col; ctx.fillRect(-L / 2 + 1, -0.6, L - 2, 1.2); }
+      else if (u.type === 'patrol' || u.type === 'sup' || u.type === 'k9' || u.type === 'spt') { ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(-L * 0.12, -Wd / 2, L * 0.34, Wd); } // white doors (LSSD livery)
+      // windshield + rear window
+      ctx.fillStyle = 'rgba(10,20,32,0.85)';
+      ctx.fillRect(L * 0.18, -Wd / 2 + 1, L * 0.14, Wd - 2);
+      ctx.fillRect(-L * 0.36, -Wd / 2 + 1, L * 0.1, Wd - 2);
+      // light bar
+      const lit = (u.state === 'enroute' && (() => { const c = S.getCall(u.call); return c && S.isCode3(c); })()) || u.state === 'stop';
+      const ph = (t * 4 + u.id * 0.37) % 1 < 0.5;
+      ctx.fillStyle = lit ? (ph ? '#ff3b3b' : '#5b8cff') : 'rgba(60,70,85,0.9)'; ctx.fillRect(-L * 0.06, -Wd / 2 + 0.6, 1.6, Wd / 2 - 0.6);
+      ctx.fillStyle = lit ? (ph ? '#5b8cff' : '#ff3b3b') : 'rgba(60,70,85,0.9)'; ctx.fillRect(-L * 0.06, 0, 1.6, Wd / 2 - 0.6);
+      if (lit) { ctx.globalAlpha = 0.22; ctx.fillStyle = ph ? '#ff3b3b' : '#3b6bff'; ctx.beginPath(); ctx.arc(0, 0, L * 0.8, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+      // headlights at night
+      if (moving && S.isNight()) {
+        const g = ctx.createLinearGradient(L / 2, 0, L / 2 + 16, 0);
+        g.addColorStop(0, 'rgba(255,240,200,0.28)'); g.addColorStop(1, 'rgba(255,240,200,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(L / 2, -Wd / 2 + 1); ctx.lineTo(L / 2 + 16, -Wd); ctx.lineTo(L / 2 + 16, Wd); ctx.lineTo(L / 2, Wd / 2 - 1); ctx.fill();
+      }
+    }
+    ctx.restore();
+    // fatigue warning
+    if ((u.fat || 0) >= 70 && cam.z > 1.3) { ctx.fillStyle = 'rgba(255,200,80,0.9)'; ctx.font = 'bold 8px Segoe UI'; ctx.textAlign = 'center'; ctx.fillText('z', sx - 8, sy - 6); }
+  }
+
   // ---- weather overlay (screen space) ----
   const drops = [], clouds = [];
   let wxMix = {}; // smooth fades between weather states

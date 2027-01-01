@@ -76,6 +76,25 @@
     G.dirty = true;
     return true;
   };
+  // ---- Weekly contracts: two long goals, reset every Monday ----
+  const weekKey = () => { const d = new Date(); const day = (d.getDay() + 6) % 7; const m = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day); return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}-${String(m.getDate()).padStart(2, '0')}`; };
+  G.week = function () {
+    const m = meta(), k = weekKey();
+    if (!m.weekly || m.weekly.key !== k) {
+      const r = seeded('scc-week-' + k), list = [];
+      const pool = POOL.filter((p) => p.max > 1 && !p.max_);
+      while (list.length < 2) {
+        const p = pool[Math.floor(r() * pool.length)];
+        if (list.some((x) => x.id === p.id)) continue;
+        const steps = Math.floor((p.max - p.min) / p.step) + 1;
+        list.push({ id: p.id, n: (p.min + Math.floor(r() * steps) * p.step) * 5, prog: 0, done: false });
+      }
+      m.weekly = { key: k, list };
+      G.dirty = true;
+    }
+    return m.weekly;
+  };
+  G.weekReward = (c) => { const d = G.rewardOf(c); return { cash: d.cash * 3, coins: 4 }; };
   G.rewardOf = (c) => {
     const p = POOL.find((q) => q.id === c.id);
     const cash = Math.round((p.id === 'patrolCash' ? c.n * p.cash : c.n * p.cash) / 50) * 50;
@@ -112,6 +131,17 @@
           checkAch('dailyDays', m.life.dailyDays);
           checkAch('dstreak', m.daily.streak);
         }
+      }
+    }
+    if (!isMax) for (const c of G.week().list) {
+      if (c.id !== key || c.done) continue;
+      c.prog = Math.min(c.n, c.prog + amt);
+      if (c.prog >= c.n) {
+        c.done = true;
+        const rw = G.weekReward(c);
+        if (S.st) S.st.money += rw.cash;
+        m.coins += rw.coins; m.lifetimeCoins += rw.coins;
+        S.emit('weekly', { txt: G.text(c), cash: rw.cash, coins: rw.coins });
       }
     }
     checkAch(key, m.life[key]);

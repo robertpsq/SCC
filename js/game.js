@@ -125,7 +125,7 @@
     for (const z in st.sgts) if (!st.zones[z] || !S.SERGEANTS.some((x) => x.id === st.sgts[z])) delete st.sgts[z];
     st.calls = (st.calls || []).filter((c) => c && CALLMAP[c.t]);
     const callIds = new Set(st.calls.map((c) => c.id));
-    const STATES = ['avail', 'patrol', 'stop', 'transport', 'enroute', 'onscene', 'returning', 'oos', 'down'];
+    const STATES = ['avail', 'patrol', 'stop', 'transport', 'break', 'enroute', 'onscene', 'returning', 'oos', 'down'];
     st.units = (st.units || []).filter((u) => u && TYPES[u.type]);
     for (const u of st.units) {
       if (!STMAP[u.st] || !st.stations[u.st]) u.st = 'davis';
@@ -135,6 +135,8 @@
       if (u.state === 'stop' && !u.act) u.state = 'patrol';
       u.route = null; u.pt = null;
     }
+    // units that fell back to a generic callsign (e.g. "sup9") get a proper one
+    for (const u of st.units) if (/^[a-z]+\d+$/.test(u.cs)) { u.cs = '?' + u.id; [u.cs, u.long] = nextCallsign(u.type, u.st); }
     for (const c of st.calls) if (c.units) c.units = c.units.filter((id) => st.units.some((u) => u.id === id));
     if (!st.units.length) S.addUnit.call(null, 'patrol', 'davis', true);
     st.nid = Math.max(st.nid || 1, ...st.units.map((u) => u.id + 1), ...st.calls.map((c) => c.id + 1));
@@ -177,7 +179,7 @@
     switch (type) {
       case 'det': return 'D' + n;
       case 'seb': return (region === 'city' ? '240W' : '110W') + n;
-      case 'sup': return region === 'city' ? '280S' : '110S';
+      case 'sup': return (region === 'city' ? ['280S', '281S', '284S', '286S'] : ['110S', '112S', '114S', '116S'])[i % 4] + (i >= 4 ? '-' + Math.floor(i / 4) : '');
       case 'motor': return (region === 'city' ? '28M' : '11M') + n;
       case 'k9': return (region === 'city' ? '28K' : '11K') + n;
       case 'met': return 'MET' + n;
@@ -279,6 +281,10 @@
   S.teamFx = function (units) {
     const seen = new Set();
     const out = { succ: 0, scene: 0, safe: 0, run: 0, goa: 0, armed: 0, pursuit: 0, trust: 0 };
+    const tired = units.filter((u) => (u.fat || 0) >= 70).length;
+    if (units.length) out.succ -= 0.06 * (tired / units.length);
+    const pairs = units.filter((u) => u.partner).length;
+    out.succ += Math.min(0.08, 0.035 * pairs); out.safe += Math.min(0.5, 0.2 * pairs); out.run += Math.min(0.08, 0.03 * pairs); out.armed += Math.min(0.06, 0.025 * pairs);
     for (const u of units) {
       const key = u.type + '@' + (STMAP[u.st] ? STMAP[u.st].zone : '');
       if (seen.has(key)) continue;
@@ -345,8 +351,9 @@
     const t = TYPES[u.type];
     let sp = t.speed * (t.caps.includes('air') ? 1 : 1.15) * (1 + 0.1 * S.up('driving') + S.classFx(u.type, u.st).spd);
     if (t.offroad) { const z = S.zoneAt(tx, ty); if (z && z.rural) sp *= t.offroad; }
-    if (u.call) { const c = S.getCall(u.call); if (c && c.pr === 3) sp *= 0.85; } // Code 2
+    if (u.call) { const c = S.getCall(u.call); if (c && !S.isCode3(c)) sp *= 0.85; } // Code 2: no lights & siren
     if (S.st && S.st.wx) sp *= t.caps.includes('air') ? S.wxf('air') : S.wxf('ground');
+    if ((u.fat || 0) >= 70) sp *= 0.92;
     return sp;
   };
   const flies = (u) => TYPES[u.type].caps.includes('air');
@@ -360,6 +367,7 @@
     if (flies(u) || !S.roads.nodes) {
       const d = dist(u.x, u.y, tx, ty), step = sp * dt;
       if (d <= Math.max(step, 2)) { u.x = tx; u.y = ty; return true; }
+      u.hd = Math.atan2(ty - u.y, tx - u.x);
       u.x += ((tx - u.x) / d) * step; u.y += ((ty - u.y) / d) * step;
       return false;
     }
@@ -369,7 +377,8 @@
     let t = dt;
     while (t > 1e-6 && u.ri < r.pts.length - 1) {
       const [bx, by] = r.pts[u.ri + 1];
-      const d = dist(u.x, u.y, bx, by), v = sp * r.f[u.ri];
+      const d = dist(u.x, u.y, bx, by), v = sp * r.f[u.ri] * S.traffic(r.k ? r.k[u.ri] : 0, u.state === 'enroute');
+      if (d > 0.01) u.hd = Math.atan2(by - u.y, bx - u.x);
       if (d <= v * t) { u.x = bx; u.y = by; u.ri++; t -= d / v; }
       else { u.x += ((bx - u.x) / d) * v * t; u.y += ((by - u.y) / d) * v * t; t = 0; }
     }
@@ -377,6 +386,19 @@
     return false;
   }
   S.drive = drive;
+  // traffic by time of day. Units running Code 3 cut through congestion better.
+  S.trafficLevel = function () {
+    if (!S.st) return 0;
+    const h = (S.st.clock % 1440) / 60;
+    const am = h >= 6.5 && h < 9.5 ? 1 - Math.abs(h - 8) / 1.5 : 0, pm = h >= 15.5 && h < 19.5 ? 1 - Math.abs(h - 17.5) / 2 : 0;
+    return Math.max(0, Math.min(1, Math.max(am, pm) * 1.2));
+  };
+  S.traffic = function (k, code3) {
+    const lv = S.trafficLevel(), night = S.isNight();
+    if (k === 2) return (night ? 1.08 : 1) * (1 - lv * (code3 ? 0.3 : 0.5));
+    if (k === 0) return 1 - lv * (code3 ? 0.1 : 0.2);
+    return 1;
+  };
   S.canSend = function (u, call) {
     if (!S.UNIT_TYPES[u.type].standby) return true;
     return !!(call.req.seb || call.bonus.includes('seb'));
@@ -412,6 +434,21 @@
     else if (cur !== 'clear' && cur !== 'cloudy') S.log('SCC', `NWS update: ${next.name}. Conditions improving.`, 'sys');
     S.emit('weather', next);
   }
+  S.isCode3 = (c) => (c.c3 === undefined ? c.pr < 3 : !!c.c3);
+  S.setCode3 = function (id, on) { const c = S.getCall(id); if (c && c.state !== 'done') c.c3 = on; };
+  // ---- Mutual aid: hand a pending call to LSPD / SAHP
+  S.aidCost = (c) => [0, 1100, 600, 300][c.pr];
+  S.aidAgency = (c) => (c.code === '902T' || c.code === '306' ? 'SAHP' : ZMAP[c.zone] && ZMAP[c.zone].rural ? 'SAHP' : 'LSPD');
+  S.requestAid = function (id) {
+    const st = S.st, c = S.getCall(id);
+    if (!c || c.state !== 'pending' || c.major || c.units.length || st.money < S.aidCost(c)) return false;
+    st.money -= S.aidCost(c);
+    c.state = 'aid'; c.aidT = rnd(18, 30); c.agency = S.aidAgency(c);
+    adjustTrust(-0.3);
+    S.log('SCC', `${c.agency}, SCC — requesting mutual aid for a ${c.code} at ${c.loc}. ${c.agency} copies, 10-4.`, 'sys');
+    S.emit('buy');
+    return true;
+  };
   S.isNight = function () { const h = Math.floor(S.st.clock / 60) % 24; return h >= 20 || h < 6; };
 
   function ownedPois() { const st = S.st; return S.POIS.filter((p) => st.zones[p[1]]); }
@@ -644,6 +681,38 @@
     }
   }
 
+  const CHAT = [
+    (u, p) => [u.cs, `SCC, ${u.cs}, 10-6 for a business check at ${p}.`],
+    (u, p) => [u.cs, `${u.cs}, 10-20 ${p}, still 10-8.`],
+    (u) => [u.cs, 'SCC, radio check.', 'SCC', `${u.cs}, 10-2, loud and clear.`],
+    (u, p) => [u.cs, `Requesting 10-28 on a parked vehicle, ${p}. Plate comes back clear.`],
+    (u, p) => [u.cs, `SCC, show me 10-6 for a citizen contact at ${p}.`],
+    (u) => [u.cs, 'SCC, what\'s the 10-20 of the nearest unit to me?', 'SCC', `${u.cs}, nearest unit is a couple minutes out. 10-4?`],
+    (u, p) => [u.cs, `Be advised, traffic is backed up near ${p}.`],
+    () => ['SCC', 'All units, 10-3 — keep the channel clear for priority traffic only.'],
+  ];
+  function chatter() {
+    const us = S.st.units.filter((u) => u.state === 'patrol');
+    if (!us.length) return;
+    const u = pick(us), line = pick(CHAT)(u, nearPlace(u.x, u.y));
+    S.log(line[0], line[1], 'chat');
+    if (line[2]) S.log(line[2], line[3], 'chat');
+  }
+  // Calls can evolve into new incidents at the same spot
+  const FOLLOW = {
+    '211': [0.2, '1080', 'Suspects fled the robbery in a vehicle — 306 initiated!'],
+    '211A': [0.15, '1080', 'Getaway car spotted leaving the scene — 306 initiated!'],
+    '1080': [0.2, '1181', 'Pursuit ended in a collision — 902T with injuries, need traffic control.'],
+    '245': [0.18, '1181', 'Victim\'s car hit a pole leaving the scene — 902T with injuries.'],
+  };
+  function followUp(call, units, ok) {
+    const f = FOLLOW[call.t];
+    if (!f || !ok || Math.random() > f[0] || !CALLMAP[f[1]]) return;
+    if (CALLMAP[f[1]].rank > S.st.rank) return;
+    const nc = makeCall(CALLMAP[f[1]], call.x + rnd(-8, 8), call.y + rnd(-8, 8), call.loc, call.zone);
+    nc.followOf = call.code;
+    S.log(units[0] ? units[0].cs : 'SCC', f[2], 'p1');
+  }
   function releaseUnits(call) {
     const first = call.units.map(S.unitById).find((u) => u && u.state !== 'down');
     if (first && call.units.length > 1) S.log(first.cs, `All units 10-98, 10-19 to station.`, 'unit');
@@ -689,13 +758,14 @@
       S.emit('resolve', { call, ok: true, reward });
       track('calls'); if (call.pr === 1) track('p1'); if (fast) track('fast'); if (call.sus === 'run') track('runner');
       if (call.major) track('major'); if (T.violent) track('violent');
+      followUp(call, units, true);
       if (call.t === '1199' && call.downUnit) {
         const du = S.unitById(call.downUnit);
         if (du) { du.oos = 25 * (1 - 0.3 * S.up('medical')); du.state = 'oos'; S.log(du.cs, '902R on scene — deputy treated for minor injuries. 10-7 briefly.', 'warn'); }
       }
     } else {
       gainXP(T.xp * 0.3);
-      adjustTrust(-[0, 5, 3, 1.5][call.pr] * mult * (call.sus === 'goa' ? 0.6 : 1));
+      adjustTrust(-[0, 5, 3, 1.5][call.pr] * mult * (call.sus === 'goa' ? 0.6 : 1) * (call.followOf ? 0.5 : 1));
       st.stats.failed++; st.day0.failed++; st.stats.streak = 0;
       call.result = { ok: false };
       let failMsg = pick(FAIL_MSG);
@@ -778,6 +848,9 @@
     if (Math.floor(st.clock / 1440) > prevDay) dayEnd();
 
     weatherTick(dt);
+    // ambient radio traffic
+    st.chatT = (st.chatT === undefined ? rnd(30, 60) : st.chatT) - dt;
+    if (st.chatT <= 0) { st.chatT = rnd(35, 90); chatter(); }
     // wildfire risk under Santa Ana winds
     if (S.wxf('fire', 0) && st.rank >= 4) st.majorT -= dt * (S.wxf('fire', 0) - 1) * 0.5;
     // spawns
@@ -824,6 +897,16 @@
         if (c.hold <= 0) expireCall(c);
         continue;
       }
+      if (c.state === 'aid') {
+        c.aidT -= dt;
+        if (c.aidT <= 0) {
+          c.state = 'done'; c.done = 4; c.result = { ok: true, reward: 0, aid: true };
+          st.stats.handled++; st.day0.handled++; gainXP(CALLMAP[c.t].xp * 0.25);
+          S.log(c.agency, `${c.agency} units on scene of the ${c.code}, ${c.loc}. Handled, 10-98. Thanks SCC.`, 'unit');
+          S.emit('resolve', { call: c, ok: true, reward: 0, aid: true });
+        }
+        continue;
+      }
       if (c.units.length === 0) { c.state = 'pending'; continue; }
       const us = c.units.map(S.unitById).filter(Boolean);
       const onscene = us.filter((u) => u.state === 'onscene');
@@ -837,7 +920,7 @@
           if (c.escape <= 0) {
             c.state = 'done'; c.done = 4; c.result = { ok: false };
             st.stats.failed++; st.day0.failed++; st.stats.streak = 0;
-            adjustTrust(-6);
+            adjustTrust(-6 * (c.followOf ? 0.4 : 1));
             S.log(us[0].cs, 'Lost the 306. 10-22 the pursuit.', 'bad');
             S.emit('resolve', { call: c, ok: false });
             releaseUnits(c);
@@ -894,6 +977,22 @@
 
     // units
     for (const u of st.units) {
+      // fatigue: calls wear deputies out, patrol a little; air & standby units don't tire the same way
+      if (u.fat === undefined) u.fat = rnd(0, 25);
+      const busy = u.state === 'enroute' || u.state === 'onscene' || u.state === 'transport';
+      if (!TYPES[u.type].standby) u.fat = Math.min(100, u.fat + dt * (busy ? 0.2 : u.state === 'patrol' || u.state === 'stop' ? 0.03 : 0) * (u.partner ? 0.8 : 1));
+      if (u.state === 'break') {
+        const s = STMAP[u.st];
+        if (dist(u.x, u.y, s.x, s.y) > 3) { drive(u, s.x, s.y, S.unitSpeed(u, s.x, s.y) * 0.8, dt); continue; }
+        u.fat = Math.max(0, u.fat - dt * 3.2 / (1 - 0.3 * S.up('breakroom')));
+        if (u.fat <= 0) { u.state = 'returning'; u.route = null; S.log(u.cs, pick(['10-8 from the station, back on patrol.', 'Back 10-8. Thanks for the break, SCC.']), 'unit'); }
+        continue;
+      }
+      if (u.fat >= 92 && (u.state === 'patrol' || u.state === 'avail') && !TYPES[u.type].supervisor) {
+        u.state = 'break'; u.route = null; u.pt = null; u.act = null;
+        S.log(u.cs, pick(['SCC, requesting 10-7 for a meal break at the station.', 'Been going all shift. 10-7 for a break, SCC.', 'SCC, show me 10-7 at the station for a break.']), 'unit');
+        continue;
+      }
       if (u.state === 'oos') {
         u.oos -= dt;
         if (u.oos <= 0) { u.state = 'returning'; u.route = null; S.log(u.cs, '10-8, back in service.', 'unit'); }
@@ -902,6 +1001,15 @@
       if (u.state === 'enroute' || u.state === 'onscene') {
         const c = S.getCall(u.call);
         if (!c || c.state === 'done') { u.state = 'returning'; u.call = null; continue; }
+        // running Code 3 carries a small collision risk (more in rain/fog)
+        if (u.state === 'enroute' && S.isCode3(c) && !flies(u) && Math.random() < dt * 0.00045 * S.wxf('collisions') * (1 - 0.4 * S.up('evoc')) * (u.partner ? 0.7 : 1)) {
+          c.units = c.units.filter((id) => id !== u.id);
+          u.state = 'oos'; u.oos = rnd(50, 80); u.call = null; u.route = null;
+          adjustTrust(-0.8);
+          S.log(u.cs, `902T! Unit involved in a collision running Code near ${nearPlace(u.x, u.y)}. 10-7, no serious injuries.`, 'bad');
+          S.emit('unitcrash', u);
+          continue;
+        }
         const d = dist(u.x, u.y, c.x, c.y);
         const sp = S.unitSpeed(u, c.x, c.y) * dt;
         const arrived = u.state === 'onscene' && d < 12 ? false : u.state !== 'onscene' && drive(u, c.x, c.y, S.unitSpeed(u, c.x, c.y), dt);
@@ -1030,15 +1138,15 @@
       else { money = 0; xp = 1; msg = 'Verbal warning issued. 10-8.'; }
       st.stats.stops++; st.day0.stops++;
     } else if (a.kind === 'ped') {
-      if (Math.random() < 0.18 * (1 + S.up('clets'))) { money = rnd(100, 160); xp = 8; arrest = true; msg = 'Subject came back 10-29M with a bench warrant. 10-15.'; st.stats.warrants++; }
+      if (Math.random() < 0.18 * (1 + S.up('clets')) * (u.partner ? 1.25 : 1)) { money = rnd(100, 160); xp = 8; arrest = true; msg = 'Subject came back 10-29M with a bench warrant. 10-15.'; st.stats.warrants++; }
       else { money = rnd(0, 20); xp = 1; msg = 'Subject 10-29 clear, field interview card completed. 10-8.'; }
       st.stats.stops++; st.day0.stops++;
     } else if (a.kind === 'arrest') {
-      const ok = Math.random() < 0.85 + 0.04 * S.up('training');
+      const ok = Math.random() < 0.85 + 0.04 * S.up('training') + (u.partner ? 0.08 : 0);
       if (ok) { money = rnd(90, 170) * (a.a && a.a[0] === 'narcotics' ? 1 + 0.4 * S.up('narco') : 1) * (a.a && a.a[0] === 'weapon' ? 1.6 : 1); xp = 10; arrest = true; msg = a.a ? a.a[2] : 'Subject 10-15.'; }
       else { msg = 'Subject fled before I could make contact. 10-8.'; xp = 1; }
     } else if (a.kind === 'warrant') {
-      const ok = Math.random() < 0.75 + 0.05 * S.up('clets') + S.classFx(u.type, u.st).run;
+      const ok = Math.random() < 0.75 + 0.05 * S.up('clets') + S.classFx(u.type, u.st).run + (u.partner ? 0.1 : 0);
       if (ok) { money = rnd(220, 380); xp = 18; arrest = true; msg = pick(['Wanted subject 10-15 on a felony warrant. 10-29F confirmed.', 'Warrant suspect in custody after a short foot pursuit. 10-15.']); st.stats.warrants++; }
       else { msg = 'Warrant suspect gave us the slip. 10-8, continuing search.'; xp = 2; }
     } else {
@@ -1082,7 +1190,27 @@
     const extraSt = Object.keys(st.stations).length - z;
     return Math.round((70 + 110 * z + 45 * extraSt) * (0.4 + st.trust / 100) * (1 + 0.2 * S.up('lobby')) * (1 + 0.15 * S.perk('favor')) * (1 + S.sgtList().reduce((a, x) => a + (x.budget || 0), 0)));
   };
-  S.payroll = function () { return S.st.units.reduce((a, u) => a + TYPES[u.type].upkeep, 0); };
+  S.payroll = function () { return S.st.units.reduce((a, u) => a + TYPES[u.type].upkeep * (u.partner ? 1.6 : 1), 0); };
+  // ---- Partnered patrols: a second deputy in the same car ----
+  S.PARTNER_TYPES = ['patrol', 'spt'];
+  S.partnerCost = () => 2000;
+  S.canPartner = (u) => u && S.PARTNER_TYPES.includes(u.type) && !u.partner;
+  S.addPartner = function (uid) {
+    const st = S.st, u = S.unitById(uid);
+    if (!S.canPartner(u) || st.money < S.partnerCost()) return false;
+    st.money -= S.partnerCost(); u.partner = true; u.value = (u.value || 0) + S.partnerCost();
+    u.long = u.long.replace(/ \(2-deputy car\)$/, '') + ' (2-deputy car)';
+    S.log(u.cs, 'Second deputy assigned. Now a two-deputy unit, 10-4.', 'good');
+    S.emit('buy');
+    return true;
+  };
+  S.removePartner = function (uid) {
+    const u = S.unitById(uid);
+    if (!u || !u.partner) return false;
+    u.partner = false; u.long = u.long.replace(/ \(2-deputy car\)$/, '');
+    S.log(u.cs, 'Partner reassigned. Now a one-deputy unit.', 'unit');
+    return true;
+  };
   function hourly() {
     const st = S.st;
     const inc = S.income(), pay = S.payroll();
