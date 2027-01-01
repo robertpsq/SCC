@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <title>SCC — Sheriff's Communications Center</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=24">
 </head>
 <body>
 <div id="app" class="hidden">
@@ -31,16 +31,23 @@
     <button class="tbtn icon" id="soundBtn" title="Sound">🔊</button>
     <button class="tbtn icon" id="menuBtn" title="Menu (Esc)">☰</button>
   </header>
-  <aside id="left">
-    <div class="ph">INCIDENTS <span class="cnt" id="callCnt">0</span><span class="ph-r" id="pendCnt"></span></div>
-    <div id="calls" class="scroll"></div>
-  </aside>
   <main id="mapwrap">
     <canvas id="map"></canvas>
     <div id="banner" class="hidden"></div>
     <div id="hint" class="hidden"></div>
+    <div id="callstack"><div class="cshead"><span>INCIDENTS <b id="callCnt" class="mono">0</b></span><span id="pendCnt"></span></div><div id="calls" class="scroll"></div></div>
     <div id="detail" class="hidden"></div>
     <div id="toasts"></div>
+    <div id="radio">
+      <div class="rhead">
+        <span class="rtitle">📻 LSSD RADIO</span>
+        <span class="tx" id="tx"><span class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><b id="txWho">CH. 1 CLEAR</b></span>
+        <span class="rtabs"><b data-act="rtab" data-id="log" class="on">TRAFFIC</b><b data-act="rtab" data-id="board">COMMITTED <span class="cnt" id="boardCnt">0</span></b></span>
+        <span class="rrate mono" id="rate"></span>
+        <button class="rcol" data-act="rcol" title="Collapse / expand the radio">▾</button>
+      </div>
+      <div class="rbody"><div id="log" class="scroll mono"></div><div id="board" class="scroll hidden"></div></div>
+    </div>
     <div id="mapctl">
       <button id="fitBtn" title="Fit jurisdiction (F)">⤢</button>
       <button id="zinBtn" title="Zoom in">＋</button>
@@ -51,17 +58,9 @@
   <aside id="right">
     <div class="ph">UNITS <span class="cnt" id="unitCnt">0</span>
       <span class="ph-r filters" id="ufilter"><b data-f="all" class="on">ALL</b><b data-f="avail">10-8</b><b data-f="busy">BUSY</b></span></div>
+    <div class="ulegend"><span class="l avail">10-8</span><span class="l enroute">EN RT</span><span class="l onscene">SCENE</span><span class="l stop">10-6</span><span class="l oos">10-7</span></div>
     <div id="units" class="scroll"></div>
   </aside>
-  <footer id="radio">
-    <div class="ph">📻 RADIO · LSSD COUNTY-WIDE
-      <span class="tx" id="tx"><span class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><b id="txWho">CH. 1 CLEAR</b></span>
-      <span class="ph-r mono" id="rate"></span></div>
-    <div class="rbody">
-      <div id="log" class="scroll mono"></div>
-      <div class="bwrap"><div class="bhead">COMMITTED UNITS <span class="cnt" id="boardCnt">0</span></div><div id="board" class="scroll"></div></div>
-    </div>
-  </footer>
 </div>
 
 <div id="modal" class="hidden"><div class="mbox" id="mbox"></div></div>
@@ -103,15 +102,15 @@
   </defs>
 </svg>
 
-<script src="js/data.js?v=21"></script>
-<script src="js/streets.js?v=21"></script>
-<script src="js/game.js?v=21"></script>
-<script src="js/roads.js?v=21"></script>
-<script src="js/terrain.js?v=21"></script>
-<script src="js/goals.js?v=21"></script>
-<script src="js/audio.js?v=21"></script>
-<script src="js/map.js?v=21"></script>
-<script src="js/ui.js?v=21"></script>
-<script src="js/main.js?v=21"></script>
+<script src="js/data.js?v=24"></script>
+<script src="js/streets.js?v=24"></script>
+<script src="js/game.js?v=24"></script>
+<script src="js/roads.js?v=24"></script>
+<script src="js/terrain.js?v=24"></script>
+<script src="js/goals.js?v=24"></script>
+<script src="js/audio.js?v=24"></script>
+<script src="js/map.js?v=24"></script>
+<script src="js/ui.js?v=24"></script>
+<script src="js/main.js?v=24"></script>
 </body>
 </html>

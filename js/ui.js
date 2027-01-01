@@ -126,76 +126,72 @@
     const list = sortedCalls();
     const pend = list.filter((c) => c.state === 'pending' || c.state === 'backup').length;
     $('callCnt').textContent = list.filter((c) => c.state !== 'done').length;
-    $('pendCnt').innerHTML = pend ? `<span style="color:var(--p1)">${pend} WAITING</span>` : '<span style="color:var(--green)">ALL COVERED</span>';
+    $('pendCnt').innerHTML = pend ? `<span style="color:var(--p1)">${pend} WAITING</span>` : list.length ? '<span style="color:var(--green)">ALL COVERED</span>' : '<span>QUIET</span>';
     let h = '';
     for (const c of list) {
       const us = c.units.map(S.unitById).filter(Boolean);
-      let status = '', col = '#fff', bar = null;
+      let status = '', col = 'var(--text)', bar = null;
       if (c.state === 'done') {
-        status = c.result && c.result.ok ? `✔ 10-98 · +${money(c.result.reward)}` : c.result && c.result.expired ? '✖ NO RESPONSE' : '✖ FAILED';
+        status = c.result && c.result.ok ? `✔ +${money(c.result.reward)}` : c.result && c.result.expired ? '✖ NO RESP' : '✖ FAILED';
         col = c.result && c.result.ok ? 'var(--green)' : 'var(--p1)';
       } else if (c.state === 'pending') {
-        status = `AWAITING UNITS · ${mmss(c.hold)}`; col = c.hold / c.holdMax < 0.3 ? 'var(--p1)' : 'var(--text)'; bar = c.hold / c.holdMax;
+        status = `⏱ ${mmss(c.hold)}`; col = c.hold / c.holdMax < 0.3 ? 'var(--p1)' : 'var(--text)'; bar = c.hold / c.holdMax;
       } else if (c.state === 'aid') {
-        status = `${c.agency} HANDLING · MUTUAL AID`; col = 'var(--dim)'; bar = null;
+        status = c.agency; col = 'var(--dim)';
       } else if (c.state === 'backup') {
-        status = c.wait === 'assist' ? `REQ ${c.want.map((w) => S.CAPS[w].short).join('/')} · ${mmss(c.hold)}` : `BACKUP REQUESTED · ${mmss(c.hold)}`;
-        col = 'var(--p2)'; bar = c.hold / c.holdMax;
+        status = (c.wait === 'assist' ? 'REQ ' + c.want.map((w) => S.CAPS[w].short).join('/') : '997') + ' ' + mmss(c.hold); col = 'var(--p2)'; bar = c.hold / c.holdMax;
       } else {
-        const on = us.filter((u) => u.state === 'onscene').length;
         const enr = us.filter((u) => u.state === 'enroute');
-        if (enr.length) {
-          const eta = Math.max(...enr.map((u) => S.eta(u, c.x, c.y)));
-          status = `${enr.length} EN ROUTE · ETA ${mmss(eta)}` + (on ? ` · ${on} 10-97` : '');
-          col = 'var(--p2)';
-        } else { status = `ON SCENE · ${Math.round((c.scene / c.sceneMax) * 100)}%`; col = 'var(--p3)'; bar = c.scene / c.sceneMax; }
-        if (c.moving && !c.stopped) status = `PURSUIT · ${status}`;
+        if (enr.length && !us.some((u) => u.state === 'onscene')) { status = `▸ ${mmss(Math.max(...enr.map((u) => S.eta(u, c.x, c.y))))}`; col = 'var(--p2)'; }
+        else { status = `◉ ${Math.round((c.scene / c.sceneMax) * 100)}%`; col = 'var(--p3)'; bar = c.scene / c.sceneMax; }
+        if (c.moving && !c.stopped) status = '⚑ ' + status;
+      }
+      // unit needs as small dots: filled = covered
+      let dots = '';
+      if (c.state !== 'done') {
+        const ev = S.evaluate(c, us);
+        for (const cap of Object.keys(c.req)) for (let i = 0; i < c.req[cap]; i++) dots += `<i class="nd ${i < ev.fill[cap] ? 'on' : ''}" style="--c:${S.CAPS[cap].color}" title="${S.CAPS[cap].name}"></i>`;
+        for (const bn of c.bonus) dots += `<i class="nd opt ${ev.bonusHits.includes(bn) ? 'on' : ''}" style="--c:${S.CAPS[bn].color}" title="Optional: ${S.CAPS[bn].name}"></i>`;
       }
       const sus = c.sus && c.susKnown ? `<span class="sus" style="color:${S.SUS_INFO[c.sus].col}">${S.SUS_INFO[c.sus].short}</span>` : '';
-      h += `<div class="call p${c.pr} ${c.state} ${c.major ? 'major' : ''} ${c.id === U.selCall ? 'sel' : ''}" data-id="${c.id}" style="${c.state === 'done' ? 'opacity:.55' : ''}">
-        <div class="r1"><span class="pr p${c.pr}">P${c.pr}</span><span class="code">${c.code}</span><span class="nm">${c.name}</span>${sus}</div>
-        <div class="loc">📍 ${c.loc}</div>
-        <div class="st"><span style="color:${col}">${status}</span><span class="chips">${c.state === 'done' ? '' : reqChips(c)}</span></div>
+      h += `<div class="call p${c.pr} ${c.state} ${c.major ? 'major' : ''} ${c.id === U.selCall ? 'sel' : ''} ${c.age < 1.2 && c.state !== 'done' ? 'fresh' : ''}" data-id="${c.id}">
+        <div class="r1"><span class="code">${c.code}</span><span class="nm">${c.name}</span>${sus}<span class="stx" style="color:${col}">${status}</span></div>
+        <div class="r2"><span class="loc">${c.loc}</span><span class="nds">${dots}</span></div>
         ${bar !== null ? `<div class="tb"><i style="width:${bar * 100}%;background:${c.state === 'active' ? 'var(--p3)' : bar < 0.3 ? 'var(--p1)' : '#cfd8e3'}"></i></div>` : ''}
       </div>`;
     }
-    if (!list.length) h = `<div style="padding:30px 16px;color:var(--dim);text-align:center">No active incidents.<br><span style="font-size:11px">All quiet on the radio… for now.</span></div>`;
+    if (!list.length) h = '<div class="empty">No active incidents. All quiet on the radio… for now.</div>';
     setHTML($('calls'), h);
   }
 
+  const shortSt = (n) => n.replace(' Sheriff Station', '').replace(' Sheriff\'s Office', '').replace(' Substation', '').replace(' Station', '').replace(' Ranger Post', '').replace('Aero Bureau Hangar — ', '');
+  function unitChip(u, call) {
+    const t = TYPES[u.type], f = Math.round(u.fat || 0);
+    const sups = (u.partner ? '<sup class="pb">2</sup>' : '') + (u.certs || []).map((c) => `<sup>${S.CERTS[c].short}</sup>`).join('');
+    const tip = `${u.cs} · ${t.name}${(u.certs || []).map((c) => ' · ' + S.CERTS[c].name).join('')} — ${U.stateName(u)}${t.standby ? '' : ` · fatigue ${f}%`} · ${S.STMAP[u.st].name}`;
+    return `<div class="unit uc ${stateCls(u)} ${call && call.units.includes(u.id) ? 'sel' : ''}" data-id="${u.id}" title="${tip}"><i style="background:${S.map.TYPE_COL[u.type]}"></i>${u.cs}${sups}${t.standby ? '' : `<em style="--f:${f}%;--fc:${f >= 70 ? 'var(--p1)' : f >= 40 ? 'var(--p2)' : 'var(--green)'}"></em>`}</div>`;
+  }
+  const UORD = ['sup', 'patrol', 'motor', 'det', 'spt', 'air', 'seb'];
+  const uSort = (a, b) => (UORD.indexOf(a.type) - UORD.indexOf(b.type)) || a.cs.localeCompare(b.cs, 'en', { numeric: true });
   function renderUnits() {
     const st = S.st;
     const call = U.selCall ? S.getCall(U.selCall) : null;
+    U.collapsed = U.collapsed || {};
     $('unitCnt').textContent = `${st.units.filter((u) => S.isAvail(u)).length}/${st.units.length}`;
+    const filt = (list) => (U.ufilter === 'avail' ? list.filter(S.isAvail) : U.ufilter === 'busy' ? list.filter((u) => !S.isAvail(u)) : list);
+    const group = (id, name, all, cls, extra) => {
+      const shown = filt(all).sort(uSort), col = U.collapsed[id];
+      let g = `<div class="ugrp ${cls || ''} ${col ? 'col' : ''}"><div class="ughead" data-stn="${id}"><span class="ugn" title="${name}">${name}</span><span class="ugc"${extra ? ` title="${extra}"` : ''}><b>${all.filter(S.isAvail).length}</b>/${all.length}</span><span class="car">▾</span></div>`;
+      if (!col) g += shown.length ? `<div class="uchips">${shown.map((u) => unitChip(u, call)).join('')}</div>` : '<div class="uempty">No units match.</div>';
+      return g + '</div>';
+    };
     let h = '';
     for (const s of S.STATIONS) {
       if (!st.stations[s.id]) continue;
-      let us = st.units.filter((u) => u.st === s.id && !S.isCountyTeam(u));
-      if (U.ufilter === 'avail') us = us.filter(S.isAvail);
-      if (U.ufilter === 'busy') us = us.filter((u) => !S.isAvail(u));
-      h += `<div class="stn"><span>★ ${s.name}</span><span title="Patrol deputies / limit at this station">${S.typeCount(s.id, 'patrol')}/${S.STATION_CAPS.patrol}</span></div>`;
-      for (const u of us) {
-        const t = TYPES[u.type];
-        const eta = '';
-        h += `<div class="unit ${call && call.units.includes(u.id) ? 'sel' : ''}" data-id="${u.id}" title="${u.long} — ${t.vehicle}">
-          <span class="dot" style="background:${S.map.TYPE_COL[u.type]}"></span><span class="cs">${u.cs}${u.partner ? '<sup class="pb">2</sup>' : ''}${(u.certs || []).map((c) => `<sup class="cb2">${S.CERTS[c].short}</sup>`).join('')}</span>
-          <span class="ty">${t.name}${eta}</span><span class="ust ${stateCls(u)}">${U.stateName(u)}</span>${t.standby ? '' : `<i class="fat" title="Fatigue ${Math.round(u.fat || 0)}%" style="--f:${Math.round(u.fat || 0)}%;--fc:${(u.fat || 0) >= 70 ? 'var(--p1)' : (u.fat || 0) >= 45 ? 'var(--gold)' : 'var(--green)'}"></i>`}</div>`;
-      }
+      h += group(s.id, '★ ' + shortSt(s.name), st.units.filter((u) => u.st === s.id && !S.isCountyTeam(u)), '', `Available / total · patrol ${S.typeCount(s.id, 'patrol')}/${S.STATION_CAPS.patrol}`);
     }
-    // county-wide teams
-    let cu = st.units.filter(S.isCountyTeam);
-    if (cu.length) {
-      if (U.ufilter === 'avail') cu = cu.filter(S.isAvail);
-      if (U.ufilter === 'busy') cu = cu.filter((u) => !S.isAvail(u));
-      h += `<div class="stn county"><span>✦ COUNTY-WIDE TEAMS</span><span>AIR ${S.teamCount('aero')}/${S.TEAMS.aero.max} · SEB ${S.teamCount('seb')}/${S.TEAMS.seb.max}</span></div>`;
-      for (const u of cu) {
-        const t = TYPES[u.type];
-        const eta = '';
-        h += `<div class="unit ${call && call.units.includes(u.id) ? 'sel' : ''}" data-id="${u.id}" title="${u.long} — ${t.vehicle} · based at ${S.STMAP[u.st].name}">
-          <span class="dot" style="background:${S.map.TYPE_COL[u.type]}"></span><span class="cs">${u.cs}</span>
-          <span class="ty">${t.name}${eta}</span><span class="ust ${stateCls(u)}">${U.stateName(u)}</span><i></i></div>`;
-      }
-    }
+    const cu = st.units.filter(S.isCountyTeam);
+    if (cu.length) h += group('_county', `✦ County teams`, cu, 'county', `Aero ${S.teamCount('aero')}/${S.TEAMS.aero.max} · SEB ${S.teamCount('seb')}/${S.TEAMS.seb.max}`);
     setHTML($('units'), h);
   }
 
@@ -640,6 +636,8 @@
     let hq = false;
     switch (act) {
       case 'close': U.clearSel(); break;
+      case 'rtab': U.rtab = id; ['log', 'board'].forEach((k) => $(k).classList.toggle('hidden', k !== id)); document.querySelectorAll('#radio .rtabs b').forEach((b) => b.classList.toggle('on', b.dataset.id === id)); $('radio').classList.remove('col'); break;
+      case 'rcol': $('radio').classList.toggle('col'); break;
       case 'mclose': U.closeModal(); break;
       case 'hqTab': U.hqTab = id; hq = true; break;
       case 'hqStation': U.hqStation = id; hq = true; break;
@@ -695,6 +693,7 @@
       const p = e.target.closest('.pick');
       if (p) { e.preventDefault(); if (p.classList.contains('dis')) U.toast('SEB ON STANDBY', 'SEB only deploys to calls that need a tactical response.', 'bad'); else U.clickUnit(+p.dataset.pick); return; }
       const c = e.target.closest('.call'); if (c) { e.preventDefault(); U.selectCall(+c.dataset.id); return; }
+      const gh = e.target.closest('.ughead'); if (gh) { e.preventDefault(); U.collapsed = U.collapsed || {}; U.collapsed[gh.dataset.stn] = !U.collapsed[gh.dataset.stn]; U.render(true); return; }
       const un = e.target.closest('.unit'); if (un) { e.preventDefault(); U.clickUnit(+un.dataset.id); return; }
       const r = e.target.closest('.brow');
       if (r) { const x = S.unitById(+r.dataset.uid); if (!x) return; if (x.call) U.selectCall(x.call); else S.map.focus(x.x, x.y, Math.max(S.map.cam.z, 2)); }
