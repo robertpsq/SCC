@@ -279,7 +279,9 @@
   S.promoteCandidates = function (type, sid) {
     const from = TYPES[type].from;
     // county-team members (e.g. SEB -> bomb tech) can be trained wherever they're based
-    return S.st.units.filter((u) => u.type === from && (TYPES[from].team || u.st === sid) && S.isAvail(u));
+    // uncertified deputies go first, so certified K-9 / MET / SAR cars stay on patrol
+    return S.st.units.filter((u) => u.type === from && (TYPES[from].team || u.st === sid) && S.isAvail(u))
+      .sort((a, b) => ((a.certs && a.certs.length) ? 1 : 0) - ((b.certs && b.certs.length) ? 1 : 0));
   };
   S.promote = function (uid, type) {
     const st = S.st, t = TYPES[type];
@@ -289,6 +291,13 @@
     if (!u || !t.from || u.type !== t.from || !S.isAvail(u) || st.rank < t.rank || st.money < cost || S.teamFull(type) || S.typeFull(u.st, type)) return false;
     st.money -= cost;
     const old = u.cs;
+    // a certification belongs to patrol work: hand it to another patrol deputy at the station
+    if (u.certs && u.certs.length && u.type === 'patrol') {
+      const heir = st.units.find((x) => x !== u && x.type === 'patrol' && x.st === u.st && !(x.certs && x.certs.length) && x.state !== 'down');
+      if (heir) { heir.certs = u.certs; S.log(heir.cs, `${heir.cs} takes over the ${u.certs.map((c) => S.CERTS[c].name).join(', ')} certification from ${old}.`, 'sys'); }
+      else S.log('SCC', `${old}'s ${u.certs.map((c) => S.CERTS[c].name).join(', ')} certification lapses: no other patrol deputy at ${STMAP[u.st].name} to take it over.`, 'warn');
+      u.certs = [];
+    }
     u.type = type;
     if (u.state === 'stop') { u.state = 'patrol'; u.act = null; }
     const fromSt = u.st;
