@@ -127,7 +127,7 @@
     const pend = list.filter((c) => c.state === 'pending' || c.state === 'backup').length;
     $('callCnt').textContent = list.filter((c) => c.state !== 'done').length;
     $('pendCnt').innerHTML = pend ? `<span style="color:var(--p1)">${pend} WAITING</span>` : list.length ? '<span style="color:var(--green)">ALL COVERED</span>' : '<span>QUIET</span>';
-    let h = '';
+    const cards = [];
     for (const c of list) {
       const us = c.units.map(S.unitById).filter(Boolean);
       let status = '', col = 'var(--text)', bar = null;
@@ -154,14 +154,40 @@
         for (const bn of c.bonus) dots += `<i class="nd opt ${ev.bonusHits.includes(bn) ? 'on' : ''}" style="--c:${S.CAPS[bn].color}" title="Optional: ${S.CAPS[bn].name}"></i>`;
       }
       const sus = c.sus && c.susKnown ? `<span class="sus" style="color:${S.SUS_INFO[c.sus].col}">${S.SUS_INFO[c.sus].short}</span>` : '';
-      h += `<div class="call p${c.pr} ${c.state} ${c.major ? 'major' : ''} ${c.id === U.selCall ? 'sel' : ''} ${c.age < 1.2 && c.state !== 'done' ? 'fresh' : ''}" data-id="${c.id}">
+      cards.push({ id: c.id, cls: `call p${c.pr} ${c.state} ${c.major ? 'major' : ''} ${c.id === U.selCall ? 'sel' : ''}`, fresh: c.age < 3 && c.state !== 'done', html: `
         <div class="r1"><span class="code">${c.code}</span><span class="nm">${c.name}</span>${sus}<span class="stx" style="color:${col}">${status}</span></div>
         <div class="r2"><span class="loc">${c.loc}</span><span class="nds">${dots}</span></div>
-        ${bar !== null ? `<div class="tb"><i style="width:${bar * 100}%;background:${c.state === 'active' ? 'var(--p3)' : bar < 0.3 ? 'var(--p1)' : '#cfd8e3'}"></i></div>` : ''}
-      </div>`;
+        ${bar !== null ? `<div class="tb"><i style="width:${bar * 100}%;background:${c.state === 'active' ? 'var(--p3)' : bar < 0.3 ? 'var(--p1)' : '#cfd8e3'}"></i></div>` : ''}` });
     }
-    if (!list.length) h = '<div class="empty">No active incidents. All quiet on the radio… for now.</div>';
-    setHTML($('calls'), h);
+    syncCalls(cards);
+  }
+  // Update incident cards in place (keyed by call id) so animations play once instead of restarting on every redraw.
+  function syncCalls(cards) {
+    const box = $('calls');
+    box._h = null;
+    const empty = box.querySelector('.empty');
+    if (!cards.length) { if (!empty) box.innerHTML = '<div class="empty">No active incidents. All quiet on the radio… for now.</div>'; return; }
+    if (empty) empty.remove();
+    const have = new Map();
+    for (const el of box.querySelectorAll('.call')) have.set(+el.dataset.id, el);
+    let prev = null;
+    for (const k of cards) {
+      let el = have.get(k.id);
+      if (!el) {
+        el = document.createElement('div');
+        el.dataset.id = k.id;
+        el._fresh = k.fresh;
+        if (k.fresh) el.addEventListener('animationend', (e) => { if (e.animationName === 'slidein') { el._fresh = false; el.classList.remove('fresh'); } });
+      }
+      have.delete(k.id);
+      const cls = k.cls + (el._fresh ? ' fresh' : '');
+      if (el.className !== cls) el.className = cls;
+      if (el._html !== k.html) { el.innerHTML = k.html; el._html = k.html; }
+      const want = prev ? prev.nextSibling : box.firstChild;
+      if (want !== el) box.insertBefore(el, want);
+      prev = el;
+    }
+    for (const el of have.values()) el.remove();
   }
 
   const shortSt = (n) => n.replace(' Sheriff Station', '').replace(' Sheriff\'s Office', '').replace(' Substation', '').replace(' Station', '').replace(' Ranger Post', '').replace('Aero Bureau Hangar — ', '');
