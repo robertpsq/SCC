@@ -326,14 +326,15 @@ kbd { background: #1a2636; border: 1px solid var(--line2); border-bottom-width: 
 @keyframes gradeIn { from { transform: scale(.3) rotate(-20deg); opacity: 0; } to { transform: none; opacity: 1; } }
 
 #units .unit .fat { width: 4px; height: 16px; border-radius: 2px; background: linear-gradient(to top, var(--fc) var(--f), rgba(255,255,255,.08) var(--f)); }
-.resp { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; flex-wrap: wrap; min-height: 26px; }
+.resp { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; flex-wrap: wrap; }
+.resp:empty { display: none; }
 .resp > span { font-size: 10px; letter-spacing: 1.4px; color: var(--dim); margin-right: 2px; }
 .rbtn { background: #0d1828; border: 1px solid #22344d; color: var(--dim); font: 700 10.5px Segoe UI; letter-spacing: .6px; padding: 5px 9px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
 .rbtn:hover:not(:disabled) { border-color: #3a5577; color: var(--text); }
 .rbtn.on { color: #fff; border-color: #7dd3fc; background: rgba(125,211,252,.12); }
 .rbtn.on.c3 { border-color: #ff4d5e; background: rgba(255,77,94,.14); animation: c3 1s steps(2) infinite; }
 @keyframes c3 { 50% { border-color: #3b82ff; background: rgba(59,130,255,.16); } }
-.rbtn.aid { margin-left: auto; color: #c4b5fd; border-color: rgba(196,181,253,.35); }
+.rbtn.aid { margin-left: 0; color: #c4b5fd; border-color: rgba(196,181,253,.35); }
 .rbtn:disabled { opacity: .4; cursor: default; }
 #log .chat .m { color: #7f93ab; font-style: italic; }
 #log .chat .w { color: #6b7f96; }

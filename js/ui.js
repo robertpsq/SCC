@@ -332,12 +332,7 @@
       <div class="picker" id="picker">${picker}</div>
       <div class="chance"><span class="pct" style="color:${pcol}">${pct}%</span><div class="bar"><i style="width:${pct}%;background:${pcol}"></i></div><span style="color:var(--dim);font-size:11px">chance of success</span></div>
       <div class="warnline warnslot" title="${warn.join(' ')}">${warn.length ? '⚠ ' + warn.join(' · ') : ''}</div>
-      <div class="resp">
-        <span>RESPONSE</span>
-        <button class="rbtn ${S.isCode3(c) ? 'on c3' : ''}" data-act="c3" data-id="1" title="Code: lights &amp; siren. Faster, cuts through traffic, small collision risk">CODE</button>
-        <button class="rbtn ${S.isCode3(c) ? '' : 'on'}" data-act="c3" data-id="0" title="Responding: normal driving, no lights &amp; siren. ~15% slower, no collision risk">RESPONDING</button>
-        ${c.state === 'pending' && !c.major && !assigned.length ? `<button class="rbtn aid" data-act="aid" ${S.st.money >= S.aidCost(c) ? '' : 'disabled'} title="Hand this call to ${S.aidAgency(c)}. No reward, small trust cost — but it won't fail.">🤝 ${S.aidAgency(c)} · ${money(S.aidCost(c))}</button>` : ''}
-      </div>
+      ${c.state === 'pending' && !c.major && !assigned.length ? `<div class="resp"><button class="rbtn aid" data-act="aid" ${S.st.money >= S.aidCost(c) ? '' : 'disabled'} title="Hand this call to ${S.aidAgency(c)}. No reward, small trust cost — but it won't fail.">🤝 ${S.aidAgency(c)} · ${money(S.aidCost(c))}</button></div>` : ''}
       <div class="btnrow">
         <button class="btn" data-act="rec" title="Select the best nearby units automatically">AUTO-PICK <small>[R]</small></button>
         <button class="btn go ${c.pr === 1 ? 'p1' : ''}" data-act="disp" ${sel.length ? '' : 'disabled'} style="flex:1.6">${sel.length ? `${assigned.length ? 'SEND' : 'DISPATCH'} ${sel.length} UNIT${sel.length > 1 ? 'S' : ''}` : 'PICK AT LEAST 1 UNIT'} <small>[D]</small></button>
@@ -659,7 +654,7 @@
       <h4>DISPATCHING</h4><p>Select a call. Its card lists every unit you can send, with its ETA, its role on this call and <b>how many % it adds</b> to your chance of success. Tick the units you want (or click them on the map or roster), then press <b>DISPATCH</b> (<kbd>D</kbd>). <b>AUTO-PICK</b> (<kbd>R</kbd>) chooses the best nearby units for you. Each call lists its <b>required</b> units and <b>optional support</b>. Missing or substitute units lower the success estimate. Higher-priority calls can pull units that are still en route to lower-priority ones.</p>
       <h4>SUSPECTS</h4><p>When deputies arrive they report the suspect: <b style="color:var(--green)">on scene</b>, <b style="color:var(--p2)">running</b> (send a K-9 or Aero) or <b style="color:var(--purple)">GOA</b> (send a Detective to investigate). Deputies will radio for what they need, so watch for amber requests.</p>
       <h4>PATROL</h4><p>Units that aren't on a call patrol their area. They make traffic stops, write tickets, make arrests and serve warrants, all of which earn money. They stay available, so dispatching them just ends the stop. Arrests tie the unit up for a <b>10-15</b> transport to the station. Upgrade patrol in <b>HQ › Patrol Enforcement</b>.</p>
-      <h4>PARTNERS &amp; RESPONSE</h4><p>Give patrol cars a <b>second deputy</b> (HQ › Fleet). Two-deputy units do better on calls, arrests and warrants, get hurt less and tire more slowly, but cost 1.6× the payroll. On each call choose <b>CODE</b> (lights &amp; siren: fast, small collision risk) or <b>RESPONDING</b> (normal driving: slower, safe). Tired deputies (the fatigue bar next to each unit) take a <b>10-7</b> break at their station.</p>
+      <h4>PARTNERS &amp; FATIGUE</h4><p>Give patrol cars a <b>second deputy</b> (HQ › Fleet). Two-deputy units do better on calls, arrests and warrants, get hurt less and tire more slowly, but cost 1.6× the payroll. Priority 1 and 2 calls are answered Code (lights &amp; siren: faster, small collision risk), routine calls normally. Tired deputies (the fatigue bar next to each unit) take a <b>10-7</b> break at their station.</p>
       <h4>GROWING THE DEPARTMENT</h4><p>Open <b>HQ</b> (<kbd>H</kbd>). Hire patrol deputies, then <b>train them into specialists</b>: Traffic, K-9, MET, Detectives, Aero, SPT, SAR and SEB. Arson/Explosives techs come from SEB. SEB stays on standby for tactical calls only. Buy equipment and qualifications for each class, sign contracts to expand from Davis across the county to Paleto Bay, and install <b>CAD Auto-Dispatch</b> to automate the routine work.</p>
       <h4>PRESTIGE</h4><p>Each area you open gets its own <b>Field Sergeant</b>, chosen by you. At <b>${S.RANKS[S.PRESTIGE_RANK].name}</b> you can retire the watch for <b>Challenge Coins</b>, which buy permanent perks.</p>
       <h4>RADIO</h4><p>The radio shows every transmission and a live board of committed units. Deputies use 10-codes: <b>10-4</b> acknowledged, <b>10-97</b> on scene, <b>10-15</b> prisoner in custody, <b>10-98</b> finished, <b>10-19</b> returning, <b>10-8</b> in service, <b>10-7</b> out of service. Listen for <b style="color:var(--p1)">997</b> (urgent backup), <b style="color:var(--p1)">998</b> (deputy in a shootout) and <b style="color:var(--p1)">999</b> (all units respond). Press <kbd>C</kbd> for the full code list.</p>
@@ -728,7 +723,6 @@
     switch (act) {
       case 'close': U.clearSel(); break;
       case 'rec': U.recommend(); break;
-      case 'c3': if (U.selCall) { S.setCode3(U.selCall, id === '1'); S.audio.play('click'); } break;
       case 'aid': if (U.selCall && S.requestAid(U.selCall)) { U.selUnits.clear(); U.toast('MUTUAL AID', 'Another agency is taking the call.', 'good'); } break;
       case 'disp': U.dispatchSel(); break;
       case 'mclose': U.closeModal(); break;
