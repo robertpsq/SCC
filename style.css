@@ -352,3 +352,20 @@ kbd { background: #1a2636; border: 1px solid var(--line2); border-bottom-width: 
 .reqgrid h3 { display: flex; justify-content: space-between; gap: 8px; }
 #coinBtn { color: var(--gold); }
 .stn.county span:first-child { color: #fca5a5; }
+/* simplified call card */
+#detail { width: 340px; }
+#detail .hd .tmr { font-size: 12px; color: var(--dim); }
+#detail .hd .tmr.low { color: var(--p1); font-weight: 700; }
+#detail .cloc { font-size: 12px; color: #c6d4e4; margin: 6px 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#detail .calert { background: rgba(239,68,68,.14); border: 1px solid rgba(239,68,68,.4); color: #fecaca; border-radius: 5px; padding: 5px 8px; font-size: 12px; font-weight: 700; margin-bottom: 8px; }
+#detail .asg { font-size: 11px; margin-top: 6px; }
+#detail .picker { margin-top: 8px; }
+#detail .chance { margin-top: 8px; }
+#detail .chance .pct { font-size: 18px; }
+#detail .chance .bar { height: 6px; }
+#detail .btnrow { margin-top: 8px; }
+.pick { grid-template-columns: 18px 8px 56px 1fr 40px; }
+.pick.meh { opacity: .7; }
+.pick .tg { font-size: 9px; letter-spacing: .8px; font-weight: 800; margin-left: 4px; }
+.pick .tg.standby { color: #fca5a5; }
+.btn.aidb { flex: none; font-size: 11px; }

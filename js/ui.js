@@ -322,39 +322,32 @@
     rows.sort((a, b) => ord.indexOf(a.un.id) - ord.indexOf(b.un.id));
     const picker = rows.slice(0, 24).map((r) => {
       const t = TYPES[r.un.type];
-      const d = Math.round(r.delta * 100);
-      return `<div class="pick ${r.isSel ? 'on' : ''} ${r.standby ? 'dis' : ''}" data-pick="${r.un.id}">
+      const useful = !r.standby && r.role !== 'Extra unit';
+      const tag = r.standby ? 'standby' : r.role.startsWith('Fills') || r.role.startsWith('Catches') || r.role.startsWith('Investigates') ? 'needed' : '';
+      return `<div class="pick ${r.isSel ? 'on' : ''} ${r.standby ? 'dis' : ''} ${useful ? '' : 'meh'}" data-pick="${r.un.id}" title="${r.role}">
         <span class="cb">${r.isSel ? '✔' : ''}</span>
         <span class="dot" style="background:${S.map.TYPE_COL[r.un.type]}"></span>
-        <span class="pcs mono">${r.un.cs}</span>
-        <span class="pty">${t.name}<br><small style="color:${r.rc}">${r.role}</small></span>
+        <span class="pcs mono">${r.un.cs}${r.un.partner ? '<sup class="pb">2</sup>' : ''}</span>
+        <span class="pty">${t.name}${tag ? ` <small class="tg ${tag}" style="${tag === 'needed' ? `color:${r.rc}` : ''}">${tag === 'needed' ? 'NEEDED' : 'STANDBY'}</small>` : ''}</span>
         <span class="peta mono">${mmss(r.eta)}</span>
-        <span class="pd mono" style="color:${d > 0 ? 'var(--green)' : 'var(--dim2)'}">${r.standby ? '—' : (d > 0 ? '+' : '') + d + '%'}</span>
       </div>`;
-    }).join('') || '<div class="asg" style="padding:8px">No units available right now — wait for units to clear (10-8).</div>';
-    const selTxt = '';
-    const T = S.CALLMAP[c.t];
+    }).join('') || '<div class="asg" style="padding:8px">No units free. Wait for units to go 10-8.</div>';
+    const timer = c.state === 'pending' ? `⏱ ${mmss(c.hold)}` : c.state === 'backup' ? `⏱ ${mmss(c.hold)}` : c.state === 'active' ? `On scene ${Math.round((c.scene / c.sceneMax) * 100)}%` : 'En route';
+    const sus = si && c.susKnown ? ` · <b style="color:${si.col}">${si.label}</b>` : '';
+    const alert = c.state === 'backup' ? (c.wait === 'assist' ? `Scene requests ${c.want.map((w) => S.CAPS[w].name).join(' or ')}` : '997 · units need backup') : '';
+    const canAid = c.state === 'pending' && !c.major && !assigned.length;
     setHTML(el, `
-      <div class="hd"><span class="pr p${c.pr}" style="font:700 11px Consolas;padding:2px 6px;border-radius:3px;color:#07090d">P${c.pr} ${c.pr === 1 ? 'EMERGENT' : c.pr === 2 ? 'URGENT' : 'ROUTINE'}</span>
-        <span class="code" style="color:${S.map.PR_COL[c.pr]}">${c.code}</span><span class="nm">${c.name}</span><button class="x" data-act="close">✕</button></div>
-      <div class="desc">${c.desc}</div>
-      <div class="kv"><span>Location</span><b>${c.loc}</b></div>
-      <div class="kv"><span>Jurisdiction</span><b>${S.ZMAP[c.zone] ? S.ZMAP[c.zone].name : '—'}</b></div>
-      <div class="kv"><span>${c.state === 'pending' ? 'RP on the line' : c.state === 'backup' ? 'Request expires' : 'Time on scene'}</span><b>${c.state === 'active' ? Math.round((c.scene / c.sceneMax) * 100) + '%' : mmss(c.hold)}</b></div>
-      <div class="kv"><span>Reward</span><b style="color:var(--green)">${money(T.reward)}${c.major ? ' ×2 trust' : ''}</b></div>
-      ${susLine}
-      <h4>REQUIRED RESPONSE</h4><div class="slots">${slots}</div>
-      ${bonus ? `<h4>OPTIONAL SUPPORT</h4><div class="slots">${bonus}</div>` : ''}
-      ${asg ? `<div class="asg" style="margin-top:8px">Assigned: ${asg}</div>` : ''}
-      <div class="asg warnslot">Selected: ${selTxt ? `<b style="color:#fff">${selTxt}</b>` : '<span style="color:var(--dim2)">none yet, tick units below</span>'}</div>
-      <h4 style="display:flex;justify-content:space-between"><span>PICK UNITS TO SEND</span><span style="color:var(--dim2)">ETA · ADDS</span></h4>
+      <div class="hd"><span class="code" style="color:${S.map.PR_COL[c.pr]}">${c.code}</span><span class="nm">${c.name}</span><span class="tmr mono ${c.state === 'pending' && c.hold < 15 ? 'low' : ''}">${timer}</span><button class="x" data-act="close">✕</button></div>
+      <div class="cloc">📍 ${c.loc}${sus}</div>
+      ${alert ? `<div class="calert">⚠ ${alert}</div>` : ''}
+      <div class="slots">${slots}${bonus}</div>
+      ${asg ? `<div class="asg">On call: ${assigned.map((x) => x.cs).join(' · ')}</div>` : ''}
       <div class="picker" id="picker">${picker}</div>
-      <div class="chance"><span class="pct" style="color:${pcol}">${pct}%</span><div class="bar"><i style="width:${pct}%;background:${pcol}"></i></div><span style="color:var(--dim);font-size:11px">chance of success</span></div>
-      <div class="warnline warnslot" title="${warn.join(' ')}">${warn.length ? '⚠ ' + warn.join(' · ') : ''}</div>
-      ${c.state === 'pending' && !c.major && !assigned.length ? `<div class="resp"><button class="rbtn aid" data-act="aid" ${S.st.money >= S.aidCost(c) ? '' : 'disabled'} title="Hand this call to ${S.aidAgency(c)}. No reward, small trust cost — but it won't fail.">🤝 ${S.aidAgency(c)} · ${money(S.aidCost(c))}</button></div>` : ''}
+      <div class="chance"><span class="pct" style="color:${pcol}">${pct}%</span><div class="bar"><i style="width:${pct}%;background:${pcol}"></i></div></div>
       <div class="btnrow">
-        <button class="btn" data-act="rec" title="Select the best nearby units automatically">AUTO-PICK <small>[R]</small></button>
-        <button class="btn go ${c.pr === 1 ? 'p1' : ''}" data-act="disp" ${sel.length ? '' : 'disabled'} style="flex:1.6">${sel.length ? `${assigned.length ? 'SEND' : 'DISPATCH'} ${sel.length} UNIT${sel.length > 1 ? 'S' : ''}` : 'PICK AT LEAST 1 UNIT'} <small>[D]</small></button>
+        <button class="btn" data-act="rec" title="Pick the best nearby units [R]">AUTO</button>
+        <button class="btn go ${c.pr === 1 ? 'p1' : ''}" data-act="disp" ${sel.length ? '' : 'disabled'} style="flex:2">${sel.length ? `SEND ${sel.length}` : 'PICK UNITS'}</button>
+        ${canAid ? `<button class="btn aidb" data-act="aid" ${S.st.money >= S.aidCost(c) ? '' : 'disabled'} title="Hand to ${S.aidAgency(c)} for ${money(S.aidCost(c))}. No reward, no trust loss.">🤝 ${S.aidAgency(c)}</button>` : ''}
       </div>`);
   }
 
@@ -395,7 +388,7 @@
 
   const HINTS = [
     '📞 A 911 call is holding. Click it in the INCIDENTS list or on the map.',
-    'Tick units in the PICK UNITS list (each shows how much it adds to your odds), then press DISPATCH. AUTO-PICK (R) chooses for you.',
+    'Tick units in the list (NEEDED marks the ones this call needs), then press SEND. AUTO (R) picks for you.',
     'Units acknowledge 10-4 and respond. On 10-97 arrival they report whether the suspect is on scene, running, or GOA. Watch the radio.',
     'Nice work, deputy. Spend your budget in HQ (H): hire deputies, train specialists, expand beyond Davis.',
   ];
@@ -686,7 +679,7 @@
   U.helpHtml = function () {
     return `<div class="mbody help">
       <h4>YOUR JOB</h4><p>You are the dispatcher at the LSSD Sheriff's Communications Center. 911 calls appear in <b>INCIDENTS</b> and on the map. Send the right units before the caller's hold timer runs out. Keep <b>Public Trust</b> above zero. If it hits zero, you're relieved of duty.</p>
-      <h4>DISPATCHING</h4><p>Select a call. Its card lists every unit you can send, with its ETA, its role on this call and <b>how many % it adds</b> to your chance of success. Tick the units you want (or click them on the map or roster), then press <b>DISPATCH</b> (<kbd>D</kbd>). <b>AUTO-PICK</b> (<kbd>R</kbd>) chooses the best nearby units for you. Each call lists its <b>required</b> units and <b>optional support</b>. Missing or substitute units lower the success estimate. Higher-priority calls can pull units that are still en route to lower-priority ones.</p>
+      <h4>DISPATCHING</h4><p>Select a call. Its card lists every unit you can send, with its ETA. Units the call needs are marked <b>NEEDED</b>, and the bar shows your chance of success. Tick the units you want (or click them on the map or roster), then press <b>DISPATCH</b> (<kbd>D</kbd>). <b>AUTO-PICK</b> (<kbd>R</kbd>) chooses the best nearby units for you. Each call lists its <b>required</b> units and <b>optional support</b>. Missing or substitute units lower the success estimate. Higher-priority calls can pull units that are still en route to lower-priority ones.</p>
       <h4>SUSPECTS</h4><p>When deputies arrive they report the suspect: <b style="color:var(--green)">on scene</b>, <b style="color:var(--p2)">running</b> (send a K-9 or Aero) or <b style="color:var(--purple)">GOA</b> (send a Detective to investigate). Deputies will radio for what they need, so watch for amber requests.</p>
       <h4>PATROL</h4><p>Units that aren't on a call patrol their area. They make traffic stops, write tickets, make arrests and serve warrants, all of which earn money. They stay available, so dispatching them just ends the stop. Arrests tie the unit up for a <b>10-15</b> transport to the station. Upgrade patrol in <b>HQ › Patrol Enforcement</b>.</p>
       <h4>SHARING UNITS</h4><p>Every unit can answer calls anywhere in your jurisdiction. If West LS has no detective, send the one from South LS. Units from another area are marked <i>from …</i> in the pick list. When deputies on scene request a K-9, air unit or detective, they wait for it while it's en route.</p>
