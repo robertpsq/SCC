@@ -68,7 +68,7 @@
       xp: 0, rank: 0, clock: 7 * 60, day: 1,
       zones: { davis: true }, stations: { davis: true },
       units: [], calls: [], nid: 1, csCount: {},
-      upgrades: {}, cup: {}, sgts: {}, auto: { level: 3, on: true },
+      upgrades: {}, cup: {}, sgts: {}, auto: { level: 3, on: true }, crime: {}, wave: null, waveT: 600,
       stats: { handled: 0, failed: 0, expired: 0, earned: 0, streak: 0, bestStreak: 0, stops: 0, arrests: 0, warrants: 0, patrolIncome: 0 }, patrolOn: true,
       day0: null, log: [], spawnT: 4, majorT: rnd(900, 1400), eventT: rnd(400, 700),
       wx: { id: 'clear', t: 240 }, buffs: { directive: 0 },
@@ -129,6 +129,7 @@
     const callIds = new Set(st.calls.map((c) => c.id));
     const STATES = ['avail', 'patrol', 'stop', 'transport', 'break', 'enroute', 'onscene', 'returning', 'oos', 'down'];
     st.units = (st.units || []).filter((u) => u && TYPES[u.type]);
+    for (const u of st.units) if (S.CERTS[u.type]) { u.certs = [u.type]; u.type = 'patrol'; }
     for (const u of st.units) {
       if (!STMAP[u.st] || !st.stations[u.st]) u.st = 'davis';
       if (!isFinite(u.x) || !isFinite(u.y)) { u.x = STMAP[u.st].x; u.y = STMAP[u.st].y; }
@@ -223,7 +224,29 @@
   // units that use one of the station's slots (county-wide team members don't)
   S.isCountyTeam = (u) => !!TYPES[u.type].team;
   S.stationCount = (sid) => S.st.units.filter((u) => u.st === sid && !TYPES[u.type].team).length;
-  S.typeCount = (sid, type) => S.st.units.filter((u) => u.st === sid && u.type === type).length;
+  // ---- Crime levels per area ----
+  S.crimeOf = (z) => { const st = S.st; if (st.crime[z] === undefined) st.crime[z] = S.CRIME0[z] || 35; return st.crime[z]; };
+  S.addCrime = (z, d) => { if (!z || !S.st.zones[z]) return; S.st.crime[z] = clamp(S.crimeOf(z) + d, 0, 100); };
+  S.avgCrime = () => { const zs = Object.keys(S.st.zones); return zs.reduce((a, z) => a + S.crimeOf(z), 0) / Math.max(1, zs.length); };
+  S.crimeLabel = (v) => (v >= 75 ? 'Out of control' : v >= 55 ? 'High' : v >= 35 ? 'Moderate' : v >= 15 ? 'Low' : 'Quiet');
+  S.capsOf = (u) => (u.certs && u.certs.length ? TYPES[u.type].caps.concat(u.certs) : TYPES[u.type].caps);
+  S.hasCert = (u, c) => !!(u.certs && u.certs.includes(c));
+  S.typeCount = (sid, type) => S.st.units.filter((u) => u.st === sid && (u.type === type || S.hasCert(u, type))).length;
+  S.certCandidates = (sid) => S.st.units.filter((u) => u.st === sid && u.type === 'patrol' && !(u.certs && u.certs.length) && S.isAvail(u));
+  S.certify = function (uid, cert) {
+    const st = S.st, u = S.unitById(uid), C = S.CERTS[cert], t = TYPES[cert];
+    if (!u || !C || u.type !== 'patrol' || (u.certs && u.certs.length) || !S.isAvail(u)) return false;
+    const cost = S.unitCost(cert, u.st);
+    if (st.rank < t.rank || st.money < cost || S.typeFull(u.st, cert)) return false;
+    st.money -= cost;
+    u.certs = [cert];
+    u.value = (u.value || 0) + cost;
+    if (u.state === 'stop') { u.state = 'patrol'; u.act = null; }
+    u.state = 'oos'; u.oos = 6; u.call = null;
+    S.log(u.cs, `${u.cs} completed ${C.name} certification. Back on patrol with the new skills.`, 'good');
+    S.emit('buy');
+    return true;
+  };
   S.typeCap = (type) => S.STATION_CAPS[type] || Infinity;
   S.typeFull = (sid, type) => !TYPES[type].team && S.typeCount(sid, type) >= S.typeCap(type);
   S.teamOf = (type) => TYPES[type] && TYPES[type].team;
@@ -258,6 +281,7 @@
     const st = S.st, t = TYPES[type];
     const u = S.unitById(uid);
     const cost = u ? S.unitCost(type, u.st) : Infinity;
+    if (S.CERTS[type]) return false;
     if (!u || !t.from || u.type !== t.from || !S.isAvail(u) || st.rank < t.rank || st.money < cost || S.teamFull(type) || S.typeFull(u.st, type)) return false;
     st.money -= cost;
     const old = u.cs;
@@ -304,6 +328,14 @@
       const key = u.type + '@' + (STMAP[u.st] ? STMAP[u.st].zone : '');
       if (seen.has(key)) continue;
       seen.add(key);
+      for (const c of u.certs || []) {
+        const ck = c + '@' + (STMAP[u.st] ? STMAP[u.st].zone : '');
+        if (seen.has(ck)) continue;
+        seen.add(ck);
+        const f = S.classFx(c, u.st);
+        out.succ += f.succ; out.run += f.run; out.goa += f.goa; out.armed += f.armed; out.pursuit += f.pursuit;
+        out.scene = Math.max(out.scene, f.scene); out.safe = Math.max(out.safe, f.safe); out.trust = Math.max(out.trust, f.trust);
+      }
       const f = S.classFx(u.type, u.st);
       out.succ += f.succ; out.run += f.run; out.goa += f.goa; out.armed += f.armed; out.pursuit += f.pursuit;
       out.scene = Math.max(out.scene, f.scene); out.safe = Math.max(out.safe, f.safe); out.trust = Math.max(out.trust, f.trust);
@@ -361,7 +393,7 @@
     if ((u.fat || 0) >= 70) sp *= 0.92;
     return sp;
   };
-  const flies = (u) => TYPES[u.type].caps.includes('air');
+  const flies = (u) => S.capsOf(u).includes('air');
   S.eta = function (u, x, y) {
     const sp = S.unitSpeed(u, x, y);
     if (flies(u) || !S.roads.nodes) return dist(u.x, u.y, x, y) / sp;
@@ -421,7 +453,8 @@
     const tod = h >= 21 || h < 2 ? 1.3 : h >= 2 && h < 6 ? 0.75 : h >= 16 ? 1.1 : 1.0;
     const daily = 1 + Math.min(0.5, (st.day - 1) * 0.04);
     const pres = 1 + 0.08 * S.meta.prestiges;
-    return S.wxf('rate') * (1 - 0.05 * S.up('proactive')) * (1 / 22) * (1 + 0.62 * (z - 1)) * (1 + 0.05 * st.rank) * tod * daily * pres;
+    const crime = 0.75 + (S.avgCrime() / 100) * 0.6;
+    return 0.55 * crime * S.wxf('rate') * (1 - 0.05 * S.up('proactive')) * (1 / 22) * (1 + 0.62 * (z - 1)) * (1 + 0.05 * st.rank) * tod * daily * pres;
   };
   S.wx = () => S.WEATHER.find((w) => w.id === (S.st.wx && S.st.wx.id)) || S.WEATHER[0];
   S.wxf = (k, d) => { const v = S.wx().fx[k]; return v === undefined ? (d === undefined ? 1 : d) : v; };
@@ -470,14 +503,17 @@
       const early = st.stats.handled + st.stats.failed + st.stats.expired + st.calls.length < 4;
       if (early) { const easy = pool.filter((c) => c.pr === 3 && Object.keys(c.req).join() === 'patrol'); pool.length = 0; pool.push(...easy); }
       let total = 0;
-      const ws = pool.map((c) => { let w = c.w * (c.pr === 1 ? 0.85 + 0.05 * st.rank : 1); if (night && c.violent) w *= 1.4; if (c.violent) w *= S.wxf('violent'); if (c.code === '902T') w *= S.wxf('collisions'); total += w; return w; });
+      const ws = pool.map((c) => { let w = c.w * (c.pr === 1 ? (0.85 + 0.05 * st.rank) * (0.6 + S.avgCrime() / 80) : 1); if (st.wave && WAVEMAP[st.wave.kind].calls.includes(c.id)) w *= 3; if (night && c.violent) w *= 1.4; if (c.violent) w *= S.wxf('violent'); if (c.code === '902T') w *= S.wxf('collisions'); total += w; return w; });
       let r = Math.random() * total;
       type = pool[pool.length - 1];
       for (let i = 0; i < pool.length; i++) { r -= ws[i]; if (r <= 0) { type = pool[i]; break; } }
     }
     const cand = pois.filter((p) => p[4].some((t) => type.tags.includes(t)));
     if (!cand.length) return null;
-    const poi = pick(cand);
+    // rougher areas (and areas in a crime wave) get more of the calls
+    const zw = (p) => (0.4 + S.crimeOf(p[1]) / 50) * (st.wave && st.wave.zone === p[1] ? 2.5 : 1);
+    let tw = cand.reduce((a, p) => a + zw(p), 0), rr = Math.random() * tw, poi = cand[cand.length - 1];
+    for (const p of cand) { rr -= zw(p); if (rr <= 0) { poi = p; break; } }
     // street-type calls often come in from an intersection near the landmark
     if (S.roads.intersections && type.tags.some((t) => t === 'street' || t === 'res' || t === 'hwy') && Math.random() < 0.5) {
       if (!xcache) xcache = S.roads.intersections().map((q) => Object.assign(q, { zone: (S.zoneAt(q.x, q.y) || {}).id }));
@@ -517,8 +553,10 @@
   S.spawnCall = spawnCall;
 
   // ---------- Evaluation ----------
+  S.TEAMWORK = 0.045;
+  S.crewSize = (c) => Object.values(c.req).reduce((a, b) => a + b, 0) + (c.pr === 1 ? 3 : c.pr === 2 ? 2 : 1);
   S.evaluate = function (call, units, opts) {
-    const pool = units.map((u) => ({ u, caps: TYPES[u.type].caps, used: false }));
+    const pool = units.map((u) => ({ u, caps: S.capsOf(u), used: false }));
     const caps = Object.keys(call.req).sort((a, b) => (a === 'patrol') - (b === 'patrol'));
     const fill = {}, subs = [], missing = [];
     let factor = 1;
@@ -544,7 +582,7 @@
     }
     const extras = pool.filter((p) => !p.used).length;
     const bonusHits = call.bonus.filter((b) => pool.some((p) => p.caps.includes(b)));
-    const base = 0.86 + 0.04 * S.up('training') + 0.03 * S.perk('veteran');
+    const base = 0.74 + 0.04 * S.up('training') + 0.03 * S.perk('veteran');
     const has = (cap) => pool.some((p) => p.caps.includes(cap));
     let susAdj = 0;
     const sus = opts && opts.assume ? opts.assume : call.susKnown ? call.sus : null;
@@ -570,7 +608,8 @@
     if (call.moving) susAdj += tf.pursuit;
     if (sus === 'run') susAdj += tf.run;
     if (sus === 'goa') susAdj += tf.goa;
-    let chance = base * factor + 0.06 * bonusHits.length + 0.02 * Math.min(extras, 2) + susAdj;
+    // teamwork: every extra unit on the call helps, up to four
+    let chance = base * factor + 0.06 * bonusHits.length + S.TEAMWORK * Math.min(extras, 4) + susAdj;
     chance = clamp(chance, 0.03, 0.99);
     return { chance, fill, subs, missing, extras, bonusHits, complete: missing.length === 0 && subs.length === 0 };
   };
@@ -602,10 +641,10 @@
     for (const c of caps) {
       for (let k = 0; k < need[c]; k++) {
         // prefer units whose only cap is c (don't waste a motor on patrol if a cruiser is close)
-        let r = nearest((u) => TYPES[u.type].caps.includes(c));
+        let r = nearest((u) => S.capsOf(u).includes(c));
         if (!r) {
           const subs = S.SUBS[c] || {};
-          r = nearest((u) => TYPES[u.type].caps.some((x) => subs[x] >= 0.55));
+          r = nearest((u) => S.capsOf(u).some((x) => subs[x] >= 0.55));
         }
         if (r) { chosen.push(r.u); taken.add(r.u.id); }
       }
@@ -613,19 +652,28 @@
     // the scene asked for a K-9 / Aero / Detective
     if (call.state === 'backup' && call.wait === 'assist') {
       const have = assigned.concat(chosen);
-      if (!have.some((u) => call.want.some((w) => TYPES[u.type].caps.includes(w)))) {
+      if (!have.some((u) => call.want.some((w) => S.capsOf(u).includes(w)))) {
         let best = null;
-        for (const w of call.want) { const r = nearest((u) => TYPES[u.type].caps.includes(w)); if (r && (!best || r.eta < best.eta)) best = r; }
+        for (const w of call.want) { const r = nearest((u) => S.capsOf(u).includes(w)); if (r && (!best || r.eta < best.eta)) best = r; }
         if (best) { chosen.push(best.u); taken.add(best.u.id); }
       }
     }
     if (opts.bonus !== false) {
       const have = assigned.concat(chosen);
       for (const b of call.bonus) {
-        if (have.some((u) => TYPES[u.type].caps.includes(b))) continue;
-        const r = nearest((u) => TYPES[u.type].caps.includes(b));
+        if (have.some((u) => S.capsOf(u).includes(b))) continue;
+        const r = nearest((u) => S.capsOf(u).includes(b));
         const lim = (opts.bonusEta || 35) * (b === 'det' ? 2.5 : 1); // detectives are worth a longer drive
         if (r && r.eta < lim) { chosen.push(r.u); taken.add(r.u.id); }
+      }
+    }
+    // support: generalists (patrol, traffic, supervisors) to bring the call up to full strength
+    if (opts.support && call.state !== 'backup') {
+      const lim = call.pr === 1 ? 60 : call.pr === 2 ? 45 : 30;
+      while (assigned.length + chosen.length < S.crewSize(call)) {
+        const r = nearest((u) => S.capsOf(u).includes('patrol'));
+        if (!r || r.eta > lim) break;
+        chosen.push(r.u); taken.add(r.u.id);
       }
     }
     return chosen;
@@ -668,6 +716,7 @@
   };
 
   function adjustTrust(d) {
+    if (d > 0 && S.st.trust > 80) d *= 0.45; // the last stretch of public approval is hard to earn
     const st = S.st;
     const c = S.up('community');
     if (d < 0 && st.day === 1) d *= 0.6; // rookie grace on the first day
@@ -748,16 +797,17 @@
     const T = CALLMAP[call.t];
     if (ok) {
       const fast = call.firstArrive !== null && call.firstArrive < (call.pr === 1 ? 35 : call.pr === 2 ? 50 : 70);
-      let reward = T.reward * (1 + 0.25 * ev.bonusHits.length) * (fast ? 1.2 : 1);
+      let reward = 1.8 * T.reward * (1 + 0.25 * ev.bonusHits.length) * (fast ? 1.2 : 1);
       if (units.some((u) => u.type === 'det' && S.sgtAt(u.st) && S.sgtAt(u.st).detReward)) reward *= 1.2;
       reward = Math.round(reward / 10) * 10;
       st.money += reward; st.stats.earned += reward; st.day0.rewards += reward;
-      gainXP(T.xp * (fast ? 1.2 : 1));
+      gainXP(1.5 * T.xp * (fast ? 1.2 : 1));
+      S.addCrime(call.zone, -[0, 2, 1, 0.4][call.pr] * mult);
       adjustTrust([0, 2, 1, 0.6][call.pr] * mult * (1 + S.teamFx(units).trust) * (units.some((u) => TYPES[u.type].supervisor) ? 1.3 : 1));
       st.stats.handled++; st.day0.handled++;
       st.stats.streak++; st.stats.bestStreak = Math.max(st.stats.bestStreak, st.stats.streak);
       call.result = { ok: true, reward, fast };
-      const hasT = (cap) => units.some((u) => TYPES[u.type].caps.includes(cap));
+      const hasT = (cap) => units.some((u) => S.capsOf(u).includes(cap));
       let okMsg = pick(OK_MSG[call.pr]);
       if (call.sus === 'run') okMsg = hasT('k9') ? 'K-9 deployed — suspect apprehended after a short foot pursuit. 10-15, 10-98.' : hasT('air') ? 'Air unit kept eyes on the runner — suspect 10-15. 10-98.' : 'Caught the runner after a foot pursuit. 10-15, 10-98.';
       else if (call.sus === 'goa') okMsg = hasT('det') ? 'Detectives pulled surveillance footage and ID\'d the suspect — 10-29F, warrant served, 10-15. 10-98.' : 'Canvassed the area and located the suspect nearby. 10-15, 10-98.';
@@ -771,7 +821,8 @@
         if (du) { du.oos = 25 * (1 - 0.3 * S.up('medical')); du.state = 'oos'; S.log(du.cs, '902R on scene — deputy treated for minor injuries. 10-7 briefly.', 'warn'); }
       }
     } else {
-      gainXP(T.xp * 0.3);
+      gainXP(T.xp * 0.45);
+      S.addCrime(call.zone, [0, 7, 4, 2][call.pr] * mult);
       adjustTrust(-[0, 4, 2.2, 1.1][call.pr] * mult * (call.sus === 'goa' ? 0.6 : 1) * (call.followOf ? 0.5 : 1));
       st.stats.failed++; st.day0.failed++; st.stats.streak = 0;
       call.result = { ok: false };
@@ -786,7 +837,7 @@
       } else if (T.violent && units.length) {
         const risk = 0.3 * (1 - 0.35 * S.up('medical')) * (1 - S.teamFx(units).safe);
         if (Math.random() < risk) {
-          const victim = units.find((u) => TYPES[u.type].caps.includes('patrol')) || units[0];
+          const victim = units.find((u) => S.capsOf(u).includes('patrol')) || units[0];
           releaseUnits(call);
           victim.state = 'down'; victim.call = null;
           makeCall(CALLMAP['1199'], call.x + rnd(-5, 5), call.y + rnd(-5, 5), call.loc, call.zone, { downUnit: victim.id, unitName: victim.long });
@@ -813,6 +864,7 @@
       return;
     }
     call.state = 'done'; call.done = 4; call.result = { ok: false, expired: true };
+    S.addCrime(call.zone, 5);
     st.stats.expired++; st.day0.expired++; st.stats.streak = 0;
     adjustTrust(-[0, 7, 4, 2.5][call.pr] * (call.major ? 2 : 1));
     S.log('911', `${call.code} at ${call.loc} — 10-22, no units available. RP disconnected, complaint filed.`, 'bad');
@@ -831,11 +883,45 @@
     const calls = st.calls.filter((c) => (c.state === 'pending' || c.state === 'backup') && c.age >= CAD_DELAY)
       .sort((a, b) => a.pr - b.pr || a.hold - b.hold);
     for (const c of calls) {
-      const rec = S.recommend(c, { bonus: true, bonusEta: 25, divert: c.pr === 1 });
+      const rec = S.recommend(c, { bonus: true, bonusEta: 25, divert: c.pr === 1, support: true });
       if (!rec.length) continue;
       const ev = S.evaluate(c, c.units.map(S.unitById).filter(Boolean).concat(rec));
       // send a full response, or whatever is free once the caller is running out of patience
       if (ev.missing.length === 0 || c.hold < c.holdMax * 0.6 || c.state === 'backup') S.dispatch(c.id, rec.map((u) => u.id), true);
+    }
+  }
+
+  // ---------- Crime drift & crime waves ----------
+  const WAVEMAP = {}; for (const w of S.WAVES) WAVEMAP[w.id] = w;
+  function crimeTick(dt) {
+    const st = S.st;
+    const zs = Object.keys(st.zones);
+    const pat = {};
+    for (const u of st.units) if (u.state === 'patrol' || u.state === 'stop') { const z = STMAP[u.st] && STMAP[u.st].zone; pat[z] = (pat[z] || 0) + (u.partner ? 1.3 : 1); }
+    for (const z of zs) {
+      // crime settles toward a level set by the area, the days passed and how many deputies are out on patrol
+      const target = clamp((S.CRIME0[z] || 35) + Math.min(25, 2 * (st.day - 1)) + 8 - 3.5 * (pat[z] || 0) + (st.wave && st.wave.zone === z ? 30 : 0), 8, 95);
+      S.addCrime(z, ((target - S.crimeOf(z)) / 240) * dt);
+    }
+    // a top approval rating is hard to hold
+    if (st.trust > 80) st.trust = Math.max(80, st.trust - 0.03 * dt * (st.trust - 80) / 20);
+    if (st.wave) {
+      st.wave.t -= dt;
+      if (st.wave.t <= 0 || !st.zones[st.wave.zone]) {
+        S.log('SCC', `${WAVEMAP[st.wave.kind].name} in ${ZMAP[st.wave.zone].name} has died down.`, 'sys');
+        st.wave = null;
+      }
+    } else if (st.rank >= 1) {
+      st.waveT -= dt;
+      if (st.waveT <= 0) {
+        st.waveT = rnd(720, 1200);
+        const z = zs.slice().sort((a, b) => S.crimeOf(b) + rnd(0, 40) - S.crimeOf(a) - rnd(0, 40))[0];
+        const w = pick(S.WAVES);
+        st.wave = { zone: z, kind: w.id, t: 180 };
+        S.addCrime(z, 10);
+        S.log('SCC', `${w.icon} ${w.name.toUpperCase()} in ${ZMAP[z].name}: ${w.msg}`, 'bad');
+        S.emit('wave', { wave: w, zone: ZMAP[z] });
+      }
     }
   }
 
@@ -852,6 +938,7 @@
     if (Math.floor(st.clock / 1440) > prevDay) dayEnd();
 
     weatherTick(dt);
+    crimeTick(dt);
     if (st.buffs.directive > 0) { st.buffs.directive -= dt; if (st.buffs.directive <= 0) { st.buffs.directive = 0; S.log('SCC', 'Sheriff Mendez\'s directive has ended. Back to normal operations.', 'sys'); } }
     // ambient radio traffic
     st.chatT = (st.chatT === undefined ? rnd(30, 60) : st.chatT) - dt;
@@ -881,7 +968,7 @@
       st.eventT -= dt;
       if (st.eventT <= 0) {
         st.eventT = rnd(700, 1200);
-        const field = st.units.filter((u) => (u.state === 'stop' || u.state === 'returning') && TYPES[u.type].caps.includes('patrol'));
+        const field = st.units.filter((u) => (u.state === 'stop' || u.state === 'returning') && S.capsOf(u).includes('patrol'));
         if (field.length) {
           const u = pick(field);
           const z = S.zoneAt(u.x, u.y);
@@ -935,11 +1022,11 @@
       }
       if (c.state === 'backup') {
         // a requested unit is on its way (maybe from another area): the scene holds on until it arrives
-        const coming = us.filter((u) => u.state === 'enroute' && (c.wait !== 'assist' || c.want.some((w) => TYPES[u.type].caps.includes(w))));
+        const coming = us.filter((u) => u.state === 'enroute' && (c.wait !== 'assist' || c.want.some((w) => S.capsOf(u).includes(w))));
         if (coming.length) c.hold = Math.max(c.hold, Math.min(c.holdMax, 5 + Math.min(...coming.map((u) => S.eta(u, c.x, c.y)))));
         c.hold -= dt;
         let done;
-        if (c.wait === 'assist') done = onscene.some((u) => c.want.some((w) => TYPES[u.type].caps.includes(w))) && all;
+        if (c.wait === 'assist') done = onscene.some((u) => c.want.some((w) => S.capsOf(u).includes(w))) && all;
         else done = all && S.evaluate(c, onscene).missing.length === 0;
         if (done || c.hold <= 0) {
           if (c.hold <= 0) S.log(us[0].cs, c.wait === 'assist' ? 'Nobody available — working it with units on scene.' : '997 unanswered. Proceeding with units on scene.', 'warn');
@@ -951,12 +1038,12 @@
         if (c.sus && !c.susKnown) {
           c.susKnown = true;
           const info = S.SUS_INFO[c.sus];
-          const present = (cap) => onscene.some((u) => TYPES[u.type].caps.includes(cap));
+          const present = (cap) => onscene.some((u) => S.capsOf(u).includes(cap));
           if (c.sus === 'on') S.log(onscene[0].cs, pick(['Subject detained on scene. Requesting 10-28.', 'Suspect still on scene, making contact. 10-28 to follow.']), 'unit');
           else if (c.sus === 'run') S.log(onscene[0].cs, pick(['925 running northbound on foot!', 'Suspect jumped a fence — foot pursuit!', 'Suspect took off running, last seen in the alley!']), 'p2');
           else S.log(onscene[0].cs, pick(['Suspect GOA. Taking a report, 10-21 the RP.', 'Scene is clear, suspect long gone. 10-29V, evidence on scene.']), 'unit');
           if (c.sus === 'run') { c.backupDone = true; if (present('k9')) c.sceneMax *= 0.65; }
-          const owned = info.want && st.units.some((x) => x.state !== 'down' && info.want.some((w) => TYPES[x.type].caps.includes(w)));
+          const owned = info.want && st.units.some((x) => x.state !== 'down' && info.want.some((w) => S.capsOf(x).includes(w)));
           if (info.want && owned && !info.want.some(present) && !c.moving) {
             c.state = 'backup'; c.wait = 'assist'; c.want = info.want.slice();
             c.hold = c.holdMax = 35 * S.holdMult();
@@ -977,7 +1064,7 @@
             continue;
           }
         }
-        c.scene += dt / (1 - S.teamFx(onscene).scene);
+        c.scene += (dt * (1 + 0.1 * Math.min(4, Math.max(0, onscene.length - Object.values(c.req).reduce((a, b) => a + b, 0))))) / (1 - S.teamFx(onscene).scene);
         if (c.scene >= c.sceneMax) resolveCall(c);
       }
     }
@@ -1082,7 +1169,10 @@
 
   // ---------- Patrol & self-initiated activity ----------
   const canPatrol = (u) => !TYPES[u.type].standby && u.type !== 'bomb';
-  const doesStops = (u) => ['patrol', 'motor', 'k9', 'sup', 'spt'].includes(u.type);
+  const doesStops = (u) => ['patrol', 'motor', 'k9', 'sup', 'spt', 'det', 'met', 'sar'].includes(u.type);
+  // what specialists do between calls
+  const SPEC_JOB = { det: 'case', met: 'welfare', sar: 'trail', k9: 'sweep', spt: 'suppress' };
+  const SPEC_ONLY = { det: 1, met: 1, sar: 1 };
   S.canPatrol = canPatrol;
   const patrolPts = {};
   function patrolPoint(u) {
@@ -1113,6 +1203,21 @@
   ];
   function startActivity(u) {
     const st = S.st;
+    const job = SPEC_JOB[u.type] || (u.certs && SPEC_JOB[u.certs[0]]);
+    if (job && (SPEC_ONLY[u.type] || Math.random() < 0.4)) {
+      const place = nearPlace(u.x, u.y);
+      u.act = { kind: job, place };
+      u.stopT = job === 'case' ? rnd(22, 32) : rnd(14, 20);
+      u.state = 'stop'; u.route = null;
+      S.log(u.cs, {
+        case: `Working a case file, following up on a lead near ${place}.`,
+        welfare: `Welfare check with the clinician, 10-20 ${place}.`,
+        trail: `Trail and shoreline patrol near ${place}.`,
+        sweep: `Narcotics sweep with the dog, ${place}.`,
+        suppress: `Gang suppression detail, 10-20 ${place}. Making contacts.`,
+      }[job], 'unit pstop');
+      return;
+    }
     const night = S.isNight();
     const alpr = S.up('alpr'), clets = S.up('clets');
     const w = {
@@ -1140,7 +1245,21 @@
     const night = S.isNight();
     const mult = (1 + 0.25 * S.up('otsgrant')) * (night && S.up('saturation') ? 1.4 : 1) * (1 + 0.15 * S.perk('favor'));
     let money = 0, xp = 0, arrest = false, msg;
-    if (a.kind === 'ticket') {
+    const zone = STMAP[u.st] && STMAP[u.st].zone;
+    if (a.kind === 'case') {
+      if (Math.random() < 0.6 + S.classFx(u.type, u.st).goa) { money = rnd(90, 150); xp = 10; arrest = Math.random() < 0.5; S.addCrime(zone, -1.5); msg = arrest ? 'Case closed, suspect identified and 10-15 on a warrant.' : 'Case closed, filed with the DA. 10-8.'; }
+      else { xp = 2; msg = 'Lead went nowhere. Back to the case board. 10-8.'; }
+    } else if (a.kind === 'welfare') {
+      money = rnd(25, 45); xp = 3; S.addCrime(zone, -1); adjustTrust(0.05); msg = 'Welfare check complete, subject connected with services. 10-8.';
+    } else if (a.kind === 'trail') {
+      if (Math.random() < 0.15) { money = rnd(120, 200); xp = 10; msg = 'Located an overdue hiker before it became a call. 10-98.'; adjustTrust(0.1); }
+      else { money = rnd(20, 40); xp = 2; msg = 'Trails and shoreline clear. 10-8.'; }
+    } else if (a.kind === 'sweep') {
+      if (Math.random() < 0.55 + 0.1 * S.up('narco')) { money = rnd(70, 130); xp = 8; arrest = true; S.addCrime(zone, -1.5); msg = 'Dog alerted, narcotics recovered, one 10-15.'; }
+      else { xp = 2; msg = 'Sweep negative. 10-8.'; }
+    } else if (a.kind === 'suppress') {
+      money = rnd(40, 80); xp = 6; arrest = Math.random() < 0.4; S.addCrime(zone, -2); msg = arrest ? 'Suppression detail made one 10-15, weapon recovered.' : 'Field interviews done, the set is quiet for now. 10-8.';
+    } else if (a.kind === 'ticket') {
       if (Math.random() < 0.8) { money = rnd(20, 45) * (u.type === 'motor' ? 1.3 : 1); msg = pick(['10-29M cleared, citation issued. 10-8.', 'Cited for speeding. 10-8.', 'Citation for an unsafe lane change. 10-8.', 'Cited, no license in possession. 10-8.']); }
       else if (Math.random() < 0.25 && night && S.up('saturation')) { money = rnd(150, 220); xp = 10; arrest = true; msg = 'Driver blew over the limit — 10-15 for DUI.'; }
       else { money = 0; xp = 1; msg = 'Verbal warning issued. 10-8.'; }
@@ -1176,7 +1295,7 @@
     u.act = null;
     if (arrest) { u.state = 'transport'; u.route = null; }
     else { u.state = 'patrol'; u.pt = null; }
-    u.stopCd = rnd(70, 130) / S.wxf('stops') / ((1 + 0.2 * S.up('alpr')) * (u.type === 'motor' ? 1.6 : 1));
+    u.stopCd = rnd(70, 130) * ((SPEC_JOB[u.type] || (u.certs && u.certs.length)) && ['case', 'welfare', 'trail', 'sweep', 'suppress'].includes(a.kind) ? 1.6 : 1) / S.wxf('stops') / ((1 + 0.2 * S.up('alpr')) * (u.type === 'motor' ? 1.6 : 1));
   }
   function patrolUnit(u, dt) {
     const st = S.st;
@@ -1202,7 +1321,7 @@
     const extraSt = Object.keys(st.stations).length - z;
     return Math.round((70 + 110 * z + 45 * extraSt) * (0.4 + st.trust / 100) * (1 + 0.2 * S.up('lobby')) * (1 + 0.15 * S.perk('favor')) * (1 + S.sgtList().reduce((a, x) => a + (x.budget || 0), 0)));
   };
-  S.payroll = function () { return S.st.units.reduce((a, u) => a + TYPES[u.type].upkeep * (u.partner ? 1.6 : 1), 0); };
+  S.payroll = function () { return S.st.units.reduce((a, u) => a + TYPES[u.type].upkeep * (u.partner ? 1.6 : 1) + (u.certs || []).reduce((b, c) => b + (S.CERTS[c] ? S.CERTS[c].upkeep : 0), 0), 0); };
   // ---- Partnered patrols: a second deputy in the same car ----
   S.PARTNER_TYPES = ['patrol', 'spt'];
   S.partnerCost = () => 2000;

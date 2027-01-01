@@ -34,6 +34,7 @@
         case 'dailyAll': snd('rank'); U.toast('ALL DAILY CHALLENGES DONE', `Streak: ${e.data.streak} day${e.data.streak === 1 ? '' : 's'} · bonus +${e.data.coins} 🪙`, 'good'); break;
         case 'dailyNew': U.toast('NEW DAILY CHALLENGES', 'A new day, three new challenges. Press G.', 'good'); break;
         case 'ach': snd('rank'); U.toast('COMMENDATION AWARDED', `${e.data.icon} ${e.data.name} · +${e.data.coins} 🪙`, 'good'); break;
+        case 'wave': U.toast(`${e.data.wave.icon} ${e.data.wave.name.toUpperCase()}`, `${e.data.zone.name}: ${e.data.wave.msg}`, 'bad'); snd('alert', 800); break;
         case 'weather': if (!['clear', 'cloudy'].includes(e.data.id)) U.toast(`${e.data.icon} WEATHER: ${e.data.name.toUpperCase()}`, e.data.desc, 'warn'); break;
         case 'weekly': snd('rank'); U.toast('WEEKLY CONTRACT COMPLETE', `${e.data.txt} · +$${e.data.cash.toLocaleString()} · +${e.data.coins} 🪙`, 'good'); break;
         case 'unitcrash': snd('bad'); U.toast('UNIT COLLISION', `${e.data.cs} crashed running Code. The Emergency Driving Refresher upgrade lowers the risk.`, 'bad'); break;

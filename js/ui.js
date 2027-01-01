@@ -178,7 +178,7 @@
         const t = TYPES[u.type];
         const eta = '';
         h += `<div class="unit ${call && call.units.includes(u.id) ? 'sel' : ''}" data-id="${u.id}" title="${u.long} — ${t.vehicle}">
-          <span class="dot" style="background:${S.map.TYPE_COL[u.type]}"></span><span class="cs">${u.cs}${u.partner ? '<sup class="pb">2</sup>' : ''}</span>
+          <span class="dot" style="background:${S.map.TYPE_COL[u.type]}"></span><span class="cs">${u.cs}${u.partner ? '<sup class="pb">2</sup>' : ''}${(u.certs || []).map((c) => `<sup class="cb2">${S.CERTS[c].short}</sup>`).join('')}</span>
           <span class="ty">${t.name}${eta}</span><span class="ust ${stateCls(u)}">${U.stateName(u)}</span>${t.standby ? '' : `<i class="fat" title="Fatigue ${Math.round(u.fat || 0)}%" style="--f:${Math.round(u.fat || 0)}%;--fc:${(u.fat || 0) >= 70 ? 'var(--p1)' : (u.fat || 0) >= 45 ? 'var(--gold)' : 'var(--green)'}"></i>`}</div>`;
       }
     }
@@ -222,7 +222,7 @@
     const timer = c.state === 'active' ? `On scene ${Math.round((c.scene / c.sceneMax) * 100)}%` : c.state === 'pending' || c.state === 'backup' ? `⏱ ${mmss(c.hold)}` : 'En route';
     const sus = si && c.susKnown ? ` · <b style="color:${si.col}">${si.label}</b>` : '';
     const alert = c.state === 'backup' ? (c.wait === 'assist' ? `Scene requests ${c.want.map((w) => S.CAPS[w].name).join(' or ')}` : '997 · units need backup') : '';
-    const rows = assigned.map((x) => `<div class="pick on"><span class="dot" style="background:${S.map.TYPE_COL[x.type]}"></span><span class="pcs mono">${x.cs}</span><span class="pty">${TYPES[x.type].name}</span><span class="peta mono">${x.state === 'enroute' ? mmss(S.eta(x, c.x, c.y)) : U.stateName(x)}</span></div>`).join('');
+    const rows = assigned.map((x) => `<div class="pick on"><span class="dot" style="background:${S.map.TYPE_COL[x.type]}"></span><span class="pcs mono">${x.cs}</span><span class="pty">${TYPES[x.type].name}${(x.certs || []).map((c) => ' · ' + S.CERTS[c].short).join('')}</span><span class="peta mono">${x.state === 'enroute' ? mmss(S.eta(x, c.x, c.y)) : U.stateName(x)}</span></div>`).join('');
     const status = assigned.length ? '' : `<div class="cadwait">CAD is looking for free units…${S.st.units.some(S.isAvail) ? '' : ' <b>none available</b>. Hire more deputies in HQ.'}</div>`;
     setHTML(el, `
       <div class="hd"><span class="code" style="color:${S.map.PR_COL[c.pr]}">${c.code}</span><span class="nm">${c.name}</span><span class="tmr mono ${c.state === 'pending' && c.hold < 15 ? 'low' : ''}">${timer}</span><button class="x" data-act="close">✕</button></div>
@@ -345,7 +345,8 @@
         }).join('');
         body += `<div class="card ${owned ? 'owned' : st.rank < z.rank ? 'locked' : ''}">
           <h3><span>${z.name}</span><span style="color:${owned ? 'var(--gold)' : 'var(--dim)'}">${owned ? 'PATROLLED' : z.rural ? 'COUNTY' : 'CITY'}</span></h3>
-          <div class="d">${owned ? 'Under LSSD contract. Calls from this area come to your console.' : `Contract the LSSD to patrol ${z.name}. More calls, bigger budget, rarer incidents.`}</div>
+          ${owned ? (() => { const cr = Math.round(S.crimeOf(z.id)); const col = cr < 35 ? 'var(--green)' : cr < 55 ? 'var(--p2)' : 'var(--p1)'; return `<div class="meta"><span>Crime: <b style="color:${col}">${cr}% · ${S.crimeLabel(cr)}</b>${st.wave && st.wave.zone === z.id ? ` · <b style="color:var(--p1)">${S.WAVES.find((w) => w.id === st.wave.kind).name}</b>` : ''}</span></div><div class="bar" style="height:5px;margin:2px 0 6px"><i style="width:${cr}%;background:${col}"></i></div>`; })() : ''}
+          <div class="d">${owned ? 'Under LSSD contract. Crime rises when calls fail and falls with patrol presence and solved calls. High crime means more, and more violent, calls.' : `Contract the LSSD to patrol ${z.name}. More calls, bigger budget, rarer incidents.`}</div>
           ${stHtml}
           ${owned ? '' : `<button class="buy" data-act="buyZone" data-id="${z.id}" ${can ? '' : 'disabled'}>SIGN CONTRACT ${money(z.cost)}${st.rank < z.rank ? ' · requires ' + R[z.rank].name : ''}</button>`}
         </div>`;
@@ -360,6 +361,17 @@
       body += `<div class="row2"><span>Each unit type has its own limit at every station. Specialists are <b style="color:var(--gold)">trained from patrol deputies</b>, which frees a patrol slot. Aero, SEB and bomb techs are county-wide teams.</span></div><div class="grid">`;
       for (const key of S.UNIT_ORDER) {
         const t = TYPES[key];
+        if (S.CERTS[key]) {
+          // certification instead of a separate unit
+          const C = S.CERTS[key], cost = S.unitCost(key, sid), rankOk = st.rank >= t.rank;
+          const cands = S.certCandidates(sid), full = S.typeFull(sid, key);
+          const ok = rankOk && st.money >= cost && cands.length && !full;
+          body += `<div class="card ${rankOk ? '' : 'locked'}"><h3><span>${C.name}</span><span class="chips">${capChip(key)} <small style="color:var(--gold)">CERTIFICATION</small></span></h3><div class="d">${C.desc}</div>
+            <div class="meta"><span>Extra upkeep ${money(C.upkeep)}/hr</span><span>Here: <b style="color:${full ? 'var(--p1)' : 'var(--text)'}">${S.typeCount(sid, key)}/${S.typeCap(key)}</b></span></div>
+            <div class="meta"><span>Uncertified patrol cars free here</span><span style="color:${cands.length ? 'var(--green)' : 'var(--p1)'}">${cands.length}</span></div>
+            <button class="buy" data-act="certify" data-id="${key}" ${ok ? '' : 'disabled'}>${!rankOk ? 'Requires ' + R[t.rank].name : full ? 'LIMIT REACHED HERE' : 'CERTIFY A DEPUTY ' + money(cost)}</button></div>`;
+          continue;
+        }
         const cost = S.unitCost(key, sid);
         const rankOk = st.rank >= t.rank;
         const caps = t.caps.map((c) => capChip(c)).join(' ');
@@ -385,7 +397,7 @@
       body += '</div><h4 style="color:var(--dim);letter-spacing:1.4px;font-size:10px;margin:16px 0 6px">UNITS AT THIS STATION</h4><table class="rec">';
       for (const u of S.stationUnits(sid).filter((x) => !S.isCountyTeam(x))) {
         const pbtn = S.PARTNER_TYPES.includes(u.type) ? (u.partner ? `<button class="btn" style="padding:3px 8px;flex:none;font-size:10px" data-act="unpartner" data-id="${u.id}" title="Back to a one-deputy car (lower payroll)">👥 PARTNERED ✕</button>` : `<button class="btn" style="padding:3px 8px;flex:none;font-size:10px" data-act="partner" data-id="${u.id}" ${st.money >= S.partnerCost() ? '' : 'disabled'} title="Add a second deputy: better odds on calls, stops, arrests and warrants; safer and less fatigue. Payroll x1.6 for this unit.">+ PARTNER ${money(S.partnerCost())}</button>`) : '';
-        body += `<tr><td><b class="mono">${u.cs}</b>${u.partner ? ' <span class="pbadge" title="Two-deputy car">👥</span>' : ''} · ${TYPES[u.type].name}</td><td>${U.stateName(u)} ${pbtn} ${S.isAvail(u) && st.units.length > 1 ? `<button class="btn" style="padding:3px 8px;flex:none;font-size:10px" data-act="sell" data-id="${u.id}">DECOMMISSION +${money((u.value || 0) * 0.4)}</button>` : ''}</td></tr>`;
+        body += `<tr><td><b class="mono">${u.cs}</b>${(u.certs || []).map((c) => ` <span class="pbadge" title="${S.CERTS[c].name}">${S.CERTS[c].short}</span>`).join('')}${u.partner ? ' <span class="pbadge" title="Two-deputy car">👥</span>' : ''} · ${TYPES[u.type].name}</td><td>${U.stateName(u)} ${pbtn} ${S.isAvail(u) && st.units.length > 1 ? `<button class="btn" style="padding:3px 8px;flex:none;font-size:10px" data-act="sell" data-id="${u.id}">DECOMMISSION +${money((u.value || 0) * 0.4)}</button>` : ''}</td></tr>`;
       }
       body += '</table>';
       const cu = st.units.filter(S.isCountyTeam);
@@ -554,11 +566,14 @@
     return `<div class="mbody help">
       <h4>YOUR JOB</h4><p>You are the dispatcher at the LSSD Sheriff's Communications Center. 911 calls appear in <b>INCIDENTS</b> and on the map. CAD dispatches units automatically; your job is to run the department so it has the right units in the right places. Keep <b>Public Trust</b> above zero. If it hits zero, you're relieved of duty.</p>
       <h4>DISPATCHING</h4><p>Dispatch is automatic. The CAD sends the closest qualified units to every call, picks specialists, answers backup requests and pulls units off lower-priority calls for emergencies. Click a call to see who is responding and the chance of success. If calls keep failing or waiting, you need more units, better upgrades or more stations.</p>
+      <h4>TEAMWORK</h4><p>Calls are fewer but bigger. Every extra unit on scene raises the odds (up to four extras) and clears the scene faster, so CAD sends support units when it can. A well-staffed station wins calls; a thin one loses them.</p>
+      <h4>CRIME &amp; CRIME WAVES</h4><p>Each area has a <b>crime level</b>, shown on the map. It rises when calls fail or time out and on its own over time, and falls with solved calls and deputies out on patrol. High crime brings more calls and more emergencies. Every so often a <b>crime wave</b> (gang war, burglary spree, street racing, unrest) hits one area for a few hours. Public trust above 80% slowly slips back unless you keep earning it.</p>
+      <h4>SPECIALISTS BETWEEN CALLS</h4><p>Idle specialists work: detectives close case files, MET runs welfare checks, SAR patrols trails and shorelines, K-9 runs narcotics sweeps and SPT runs gang suppression details. They earn money and push crime down.</p>
       <h4>SUSPECTS</h4><p>When deputies arrive they report the suspect: <b style="color:var(--green)">on scene</b>, <b style="color:var(--p2)">running</b> (a K-9 or Aero helps) or <b style="color:var(--purple)">GOA</b> (a Detective investigates). Deputies radio for what they need and CAD sends it if you have it.</p>
       <h4>PATROL</h4><p>Units that aren't on a call patrol their area. They make traffic stops, write tickets, make arrests and serve warrants, all of which earn money. They stay available, so a call just ends the stop. Arrests tie the unit up for a <b>10-15</b> transport to the station. Upgrade patrol in <b>HQ › Patrol Enforcement</b>.</p>
       <h4>SHARING UNITS</h4><p>Every unit can answer calls anywhere in your jurisdiction. If West LS has no detective, CAD sends the one from South LS. When deputies on scene request a K-9, air unit or detective, they wait for it while it's en route.</p>
       <h4>PARTNERS &amp; FATIGUE</h4><p>Give patrol cars a <b>second deputy</b> (HQ › Fleet). Two-deputy units do better on calls, arrests and warrants, get hurt less and tire more slowly, but cost 1.6× the payroll. Priority 1 and 2 calls are answered Code (lights &amp; siren: faster, small collision risk), routine calls normally. Tired deputies (the fatigue bar next to each unit) take a <b>10-7</b> break at their station.</p>
-      <h4>GROWING THE DEPARTMENT</h4><p>Open <b>HQ</b> (<kbd>H</kbd>). Hire patrol deputies, then <b>train them into specialists</b>: Traffic, K-9, MET, Detectives, Aero, SPT, SAR and SEB. Arson/Explosives techs come from SEB. SEB stays on standby for tactical calls only. Buy equipment and qualifications for each class and sign contracts to expand from Davis across the county to Paleto Bay.</p>
+      <h4>GROWING THE DEPARTMENT</h4><p>Open <b>HQ</b> (<kbd>H</kbd>). Hire patrol deputies, then <b>train them into specialists</b>: Traffic, Detectives, Aero, SPT, SAR and SEB. Patrol deputies can also earn a <b>K-9</b> or <b>MET certification</b>: they stay on station patrol but can cover those calls. Arson/Explosives techs come from SEB. SEB stays on standby for tactical calls only. Buy equipment and qualifications for each class and sign contracts to expand from Davis across the county to Paleto Bay.</p>
       <h4>PRESTIGE</h4><p>Each area you open gets its own <b>Field Sergeant</b>, chosen by you. At <b>${S.RANKS[S.PRESTIGE_RANK].name}</b> you can retire the watch for <b>Challenge Coins</b>, which buy permanent perks.</p>
       <h4>RADIO</h4><p>The radio shows every transmission and a live board of committed units. Deputies use 10-codes: <b>10-4</b> acknowledged, <b>10-97</b> on scene, <b>10-15</b> prisoner in custody, <b>10-98</b> finished, <b>10-19</b> returning, <b>10-8</b> in service, <b>10-7</b> out of service. Listen for <b style="color:var(--p1)">997</b> (urgent backup), <b style="color:var(--p1)">998</b> (deputy in a shootout) and <b style="color:var(--p1)">999</b> (all units respond). Press <kbd>C</kbd> for the full code list.</p>
       <h4>KEYS</h4><p><kbd>Space</kbd> pause · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> speed · <kbd>Tab</kbd> next call · <kbd>Esc</kbd> deselect/menu · <kbd>H</kbd> HQ · <kbd>C</kbd> codes · <kbd>F</kbd> fit map · mouse wheel zoom, drag to pan</p>
@@ -636,6 +651,7 @@
       case 'sell': S.sellUnit(+id); hq = true; break;
       case 'partner': if (S.addPartner(+id)) S.audio.play('buy'); hq = true; break;
       case 'unpartner': S.removePartner(+id); hq = true; break;
+      case 'certify': { const c = S.certCandidates(U.hqStation); if (c.length) S.certify(c[0].id, id); hq = true; break; }
       case 'classUp': S.buyClassUp(U.equipType, id); hq = true; break;
       case 'upgrade': S.buyUpgrade(id); hq = true; break;
       case 'req': if (S.requisition(id)) { S.audio.play('buy'); U.toast('REQUISITION APPROVED', S.REQUISITIONS.find((r) => r.id === id).name, 'good'); } hq = true; break;

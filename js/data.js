@@ -202,6 +202,23 @@ SCC.UNIT_TYPES = {
 };
 SCC.UNIT_TYPES.sup = { name: 'Field Supervisor', vehicle: 'Supervisor Stanier', caps: ['patrol'], cost: 0, upkeep: 0, speed: 24, rank: 99, supervisor: true,
   desc: 'Your Field Sergeant in a supervisor car. Fills a patrol slot; on scene adds +5% success and +30% trust gained.' };
+// Running costs: all upkeep 20% lower than the original sheet.
+for (const k in SCC.UNIT_TYPES) SCC.UNIT_TYPES[k].upkeep = Math.round(SCC.UNIT_TYPES[k].upkeep * 0.8);
+// Starting crime level per area (0-100). Later areas start rougher.
+SCC.CRIME0 = { davis: 35, vespucci: 30, vinewood: 40, hills: 30, sandy: 45, paleto: 40 };
+// Crime waves: a few hours of one kind of trouble in one area.
+SCC.WAVES = [
+  { id: 'gang', name: 'Gang war', icon: '🔫', calls: ['gang', '246', '245', '211', '201', '187', '417'], msg: 'Rival sets are feuding. Expect gang fights and shootings.' },
+  { id: 'burglary', name: 'Burglary spree', icon: '🏚', calls: ['459R', '459P', '211A', '488', '10851R'], msg: 'A crew is hitting homes and stores across the area.' },
+  { id: 'racing', name: 'Street racing surge', icon: '🏁', calls: ['1182', '1181', '1180', '23103', '23152', '1080'], msg: 'Street racers are out in force. Expect collisions and pursuits.' },
+  { id: 'unrest', name: 'Civil unrest', icon: '📢', calls: ['415', 'riot', '245', '594'], msg: 'Protests are turning tense. Expect disturbances and fights.' },
+];
+// Certifications: patrol deputies trained for K-9 or MET work stay station patrol cars
+// but can also cover those calls. One certification per car.
+SCC.CERTS = {
+  k9: { name: 'K-9 Handler', short: 'K9', upkeep: 20, desc: 'Deputy is paired with a patrol dog. The car stays on station patrol but can answer K-9 calls, track runners and run narcotics sweeps.' },
+  met: { name: 'Crisis Intervention (MET)', short: 'MET', upkeep: 15, desc: 'Deputy is trained for crisis calls and works with a county clinician. Stays on patrol but can answer 918 / mental health calls and do welfare checks.' },
+};
 SCC.UNIT_ORDER = ['patrol','motor','k9','met','det','air','spt','sar','seb','bomb'];
 
 SCC.RANKS = [

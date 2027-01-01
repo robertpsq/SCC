@@ -164,6 +164,10 @@
       if (!owned) {
         const can = st.rank >= z.rank;
         label(`LOCKED · $${z.cost.toLocaleString()} · ${S.RANKS[z.rank].name}`, sx, sy + 16, can && st.money >= z.cost ? 'rgba(62,224,143,0.8)' : 'rgba(140,160,180,0.45)', 10, 1);
+      } else {
+        const cr = Math.round(S.crimeOf(z.id)), wave = st.wave && st.wave.zone === z.id;
+        const col = cr < 35 ? 'rgba(62,224,143,0.75)' : cr < 55 ? 'rgba(242,193,78,0.8)' : 'rgba(248,113,113,0.9)';
+        label(`CRIME ${cr}% · ${S.crimeLabel(cr).toUpperCase()}${wave ? ' · ' + S.WAVES.find((w) => w.id === st.wave.kind).name.toUpperCase() : ''}`, sx, sy + 15, col, 9.5, 1);
       }
     }
     // POI names when zoomed
@@ -414,6 +418,13 @@
     for (const z of S.ZONES) {
       const owned = st.zones[z.id];
       if (!owned) { ctx.fillStyle = 'rgba(3,6,12,0.55)'; ctx.fill(TP.zones[z.id]); }
+      else {
+        // crime heat: calm areas barely tinted, rough areas glow red
+        const cr = S.crimeOf(z.id), wave = st.wave && st.wave.zone === z.id;
+        const a = cr < 35 ? 0.03 : 0.04 + ((cr - 35) / 65) * 0.2 + (wave ? 0.05 * (1 + Math.sin(performance.now() / 300)) : 0);
+        ctx.fillStyle = cr < 35 ? `rgba(62,224,143,${a})` : cr < 55 ? `rgba(242,193,78,${a})` : `rgba(239,68,68,${a})`;
+        ctx.fill(TP.zones[z.id]);
+      }
     }
     ctx.restore();
     for (const z of S.ZONES) {
