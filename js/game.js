@@ -980,7 +980,7 @@
       // fatigue: calls wear deputies out, patrol a little; air & standby units don't tire the same way
       if (u.fat === undefined) u.fat = rnd(0, 25);
       const busy = u.state === 'enroute' || u.state === 'onscene' || u.state === 'transport';
-      if (!TYPES[u.type].standby) u.fat = Math.min(100, u.fat + dt * (busy ? 0.2 : u.state === 'patrol' || u.state === 'stop' ? 0.03 : 0) * (u.partner ? 0.8 : 1));
+      if (!TYPES[u.type].standby) u.fat = Math.min(100, u.fat + dt * (busy ? 0.2 : u.state === 'patrol' || u.state === 'stop' ? 0.03 : 0) * (u.partner ? 0.8 : 1) * (u.type === 'patrol' && S.sgtAt(u.st) && S.sgtAt(u.st).fatigue ? 1 - S.sgtAt(u.st).fatigue : 1));
       if (u.state === 'break') {
         const s = STMAP[u.st];
         if (dist(u.x, u.y, s.x, s.y) > 3) { drive(u, s.x, s.y, S.unitSpeed(u, s.x, s.y) * 0.8, dt); continue; }
@@ -1142,17 +1142,21 @@
       else { money = rnd(0, 20); xp = 1; msg = 'Subject 10-29 clear, field interview card completed. 10-8.'; }
       st.stats.stops++; st.day0.stops++;
     } else if (a.kind === 'arrest') {
-      const ok = Math.random() < 0.85 + 0.04 * S.up('training') + (u.partner ? 0.08 : 0);
+      const sgP = S.sgtAt(u.st), pOk = (sgP && sgP.patrolOk) || 0;
+      const ok = Math.random() < 0.85 + 0.04 * S.up('training') + (u.partner ? 0.08 : 0) + pOk;
       if (ok) { money = rnd(90, 170) * (a.a && a.a[0] === 'narcotics' ? 1 + 0.4 * S.up('narco') : 1) * (a.a && a.a[0] === 'weapon' ? 1.6 : 1); xp = 10; arrest = true; msg = a.a ? a.a[2] : 'Subject 10-15.'; }
       else { msg = 'Subject fled before I could make contact. 10-8.'; xp = 1; }
     } else if (a.kind === 'warrant') {
-      const ok = Math.random() < 0.75 + 0.05 * S.up('clets') + S.classFx(u.type, u.st).run + (u.partner ? 0.1 : 0);
+      const sgW = S.sgtAt(u.st);
+      const ok = Math.random() < 0.75 + 0.05 * S.up('clets') + S.classFx(u.type, u.st).run + (u.partner ? 0.1 : 0) + ((sgW && sgW.patrolOk) || 0);
       if (ok) { money = rnd(220, 380); xp = 18; arrest = true; msg = pick(['Wanted subject 10-15 on a felony warrant. 10-29F confirmed.', 'Warrant suspect in custody after a short foot pursuit. 10-15.']); st.stats.warrants++; }
       else { msg = 'Warrant suspect gave us the slip. 10-8, continuing search.'; xp = 2; }
     } else {
       money = rnd(160, 280); xp = 14; arrest = Math.random() < 0.6;
       msg = arrest ? 'Stolen vehicle recovered, driver 10-15. 10-29V cleared.' : 'Stolen vehicle recovered unoccupied. 10-29V cleared, owner notified.';
     }
+    const sgC = S.sgtAt(u.st);
+    if (sgC && sgC.patrolCash) money *= 1 + sgC.patrolCash;
     money = Math.round((money * mult) / 5) * 5;
     if (a.kind === 'ticket' || a.kind === 'ped') track('stops');
     if (arrest) track('arrests');
