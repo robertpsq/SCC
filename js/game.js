@@ -218,6 +218,12 @@
     return Math.round(TYPES[type].cost * (1 - 0.08 * S.perk('pipeline')) * (1 - disc));
   };
   S.stationUnits = (sid) => S.st.units.filter((u) => u.st === sid);
+  // units that use one of the station's slots (county-wide team members don't)
+  S.isCountyTeam = (u) => !!TYPES[u.type].team;
+  S.stationCount = (sid) => S.st.units.filter((u) => u.st === sid && !TYPES[u.type].team).length;
+  S.teamOf = (type) => TYPES[type] && TYPES[type].team;
+  S.teamCount = (team) => S.st.units.filter((u) => TYPES[u.type].team === team).length;
+  S.teamFull = (type) => { const tm = S.teamOf(type); return !!tm && TYPES[TYPES[type].from] && TYPES[TYPES[type].from].team !== tm && S.teamCount(tm) >= S.TEAMS[tm].max; };
   S.addUnit = function (type, sid, free) {
     const st = S.st, s = STMAP[sid];
     const [cs, long] = nextCallsign(type, sid);
@@ -230,7 +236,7 @@
     if (t.from) return false;
     const cost = S.unitCost(type, sid);
     if (st.rank < t.rank || st.money < cost || !st.stations[sid]) return false;
-    if (S.stationUnits(sid).length >= S.STATION_CAP) return false;
+    if (!TYPES[type].team && S.stationCount(sid) >= S.STATION_CAP) return false;
     st.money -= cost;
     const u = S.addUnit(type, sid);
     S.log(u.cs, `${t.name} assigned to ${STMAP[sid].name}. 10-8.`, 'sys');
@@ -240,19 +246,23 @@
   // Promote (retrain) a unit into a specialist class: the source unit becomes the new unit.
   S.promoteCandidates = function (type, sid) {
     const from = TYPES[type].from;
-    return S.st.units.filter((u) => u.type === from && u.st === sid && S.isAvail(u));
+    // county-team members (e.g. SEB -> bomb tech) can be trained wherever they're based
+    return S.st.units.filter((u) => u.type === from && (TYPES[from].team || u.st === sid) && S.isAvail(u));
   };
   S.promote = function (uid, type) {
     const st = S.st, t = TYPES[type];
     const u = S.unitById(uid);
     const cost = u ? S.unitCost(type, u.st) : Infinity;
-    if (!u || !t.from || u.type !== t.from || !S.isAvail(u) || st.rank < t.rank || st.money < cost) return false;
+    if (!u || !t.from || u.type !== t.from || !S.isAvail(u) || st.rank < t.rank || st.money < cost || S.teamFull(type)) return false;
     st.money -= cost;
     const old = u.cs;
     u.type = type;
     if (u.state === 'stop') { u.state = 'patrol'; u.act = null; }
+    const fromSt = u.st;
+    if (type === 'air' && st.stations.lsia) u.st = 'lsia'; // Aero flies out of the LSIA hangar when you own it
     [u.cs, u.long] = nextCallsign(type, u.st);
     u.value = (u.value || 0) + cost;
+    if (t.team && !TYPES[t.from].team) S.log('SCC', `${S.TEAMS[t.team].name} now ${S.teamCount(t.team)}/${S.TEAMS[t.team].max}. A slot opened up at ${STMAP[fromSt].name}.`, 'sys');
     u.state = 'oos'; u.oos = 8; u.call = null; // short training/upfit period
     S.log(u.cs, `${old} completed ${t.name} training — now ${u.long}.`, 'good');
     S.emit('buy');
@@ -1283,8 +1293,8 @@
   };
   function roomyStation() {
     const st = S.st;
-    const list = Object.keys(st.stations).filter((s) => STMAP[s] && S.stationUnits(s).length < S.STATION_CAP);
-    list.sort((a, b) => S.stationUnits(a).length - S.stationUnits(b).length);
+    const list = Object.keys(st.stations).filter((s) => STMAP[s] && S.stationCount(s) < S.STATION_CAP);
+    list.sort((a, b) => S.stationCount(a) - S.stationCount(b));
     return list[0] || null;
   }
   S.canRequisition = function (id) {

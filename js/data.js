@@ -37,6 +37,11 @@ SCC.STATIONS = [
   { id: 'zancudo',   zone: 'paleto',   name: 'Raton Canyon Ranger Post',      code: 10, x: 315, y: 456, cost: 26000, rank: 5 },
 ];
 SCC.STATION_CAP = 10;
+// County-wide teams: their members don't use station slots. Bomb techs are trained out of SEB and count toward it.
+SCC.TEAMS = {
+  aero: { name: 'Aero Bureau', max: 2, types: ['air'] },
+  seb: { name: 'Special Enforcement Bureau', max: 10, types: ['seb', 'bomb'] },
+};
 
 // Prestige: permanent perks bought with Challenge Coins
 SCC.PERKS = [
@@ -184,15 +189,15 @@ SCC.UNIT_TYPES = {
   det:    { name: 'Detective Bureau', vehicle: 'Unmarked Fugitive', caps: ['det'], cost: 6500, from: 'patrol', upkeep: 55, speed: 21, rank: 2,
             desc: 'Investigators. Solve cases where the suspect is already gone (GOA) and raise apprehension odds on every crime.' },
   air:    { name: 'Aero Bureau', vehicle: 'Sheriff Maverick', caps: ['air'], cost: 20000, from: 'patrol', upkeep: 170, speed: 62, rank: 3,
-            desc: 'Flies straight to scene. Critical for pursuits and searches.' },
+            desc: 'County-wide team (max 2). Flies straight to scene. Critical for pursuits and searches. Frees the deputy\'s station slot.', team: 'aero' },
   spt:    { name: 'Special Problems Team', vehicle: 'SPT Sheriff Granger', caps: ['spt'], cost: 12000, from: 'patrol', upkeep: 110, speed: 23, rank: 4,
             desc: 'Station-level tactical team: gangs, riots, high-risk warrants.' },
   sar:    { name: 'Search & Rescue', vehicle: 'SAR Mesa', caps: ['sar'], cost: 10000, from: 'patrol', upkeep: 80, speed: 24, offroad: 1.3, rank: 4,
             desc: 'Mountain, desert and water rescue. Lost hikers, boats, crashes.' },
   seb:    { name: 'Special Enforcement Bureau', vehicle: 'SEB Riot Van', caps: ['seb'], cost: 25000, from: 'patrol', upkeep: 210, speed: 24, rank: 5,
-            desc: 'SWAT. Stays on STANDBY — only deploys to calls that need a tactical response (armed/barricaded suspects, hostages, heists).', standby: true },
+            team: 'seb', desc: 'County-wide team (max 10 with bomb techs). Frees the deputy\'s station slot. SWAT. Stays on STANDBY — only deploys to calls that need a tactical response (armed/barricaded suspects, hostages, heists).', standby: true },
   bomb:   { name: 'Arson/Explosives Detail', vehicle: 'AED Truck', caps: ['bomb'], cost: 15000, from: 'seb', upkeep: 130, speed: 20, rank: 5,
-            desc: 'Suspicious packages, IEDs and arson investigation.' },
+            desc: 'Part of the county-wide SEB team. Suspicious packages, IEDs and arson investigation.', team: 'seb' },
 };
 SCC.UNIT_TYPES.sup = { name: 'Field Supervisor', vehicle: 'Supervisor Stanier', caps: ['patrol'], cost: 0, upkeep: 0, speed: 24, rank: 99, supervisor: true,
   desc: 'Your Field Sergeant in a supervisor car. Fills a patrol slot; on scene adds +5% success and +30% trust gained.' };

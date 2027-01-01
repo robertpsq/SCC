@@ -285,7 +285,7 @@
     // station counters
     for (const s of S.STATIONS) {
       if (!st.stations[s.id]) continue;
-      const n = st.units.filter((u) => u.st === s.id && S.isAvail(u)).length;
+      const n = st.units.filter((u) => u.st === s.id && S.isAvail(u) && !S.isCountyTeam(u)).length;
       const [sx, sy] = toScreen(s.x, s.y);
       ctx.font = 'bold 9px Consolas'; ctx.textAlign = 'center';
       ctx.fillStyle = n ? '#3ee08f' : '#ff4d5e';
@@ -312,7 +312,7 @@
       let txt = null;
       if (hover.kind === 'call') { const c = hover.obj; txt = `${c.code} ${c.name} — ${c.loc}`; }
       else if (hover.kind === 'unit') { const u = hover.obj; txt = `${u.long} · ${S.UNIT_TYPES[u.type].name} · ${S.ui.stateName(u)}`; }
-      else if (hover.kind === 'station') { const s = hover.obj; txt = st.stations[s.id] ? `${s.name} — ${S.stationUnits(s.id).length} units` : `${s.name} — click to purchase`; }
+      else if (hover.kind === 'station') { const s = hover.obj; txt = st.stations[s.id] ? `${s.name} — ${S.stationCount(s.id)}/${S.STATION_CAP} units` : `${s.name} — click to purchase`; }
       else if (hover.kind === 'zone' && !st.zones[hover.obj.id]) txt = `${hover.obj.name} — click to open contract`;
       if (txt) {
         ctx.font = '12px Segoe UI';

@@ -209,11 +209,11 @@
     let h = '';
     for (const s of S.STATIONS) {
       if (!st.stations[s.id]) continue;
-      let us = st.units.filter((u) => u.st === s.id);
+      let us = st.units.filter((u) => u.st === s.id && !S.isCountyTeam(u));
       if (U.ufilter === 'avail') us = us.filter(S.isAvail);
       if (U.ufilter === 'busy') us = us.filter((u) => !S.isAvail(u));
       if (call) us.sort((a, b) => (canPick(b, call) - canPick(a, call)) || S.eta(a, call.x, call.y) - S.eta(b, call.x, call.y));
-      h += `<div class="stn"><span>★ ${s.name}</span><span>${st.units.filter((u) => u.st === s.id).length}/${S.STATION_CAP}</span></div>`;
+      h += `<div class="stn"><span>★ ${s.name}</span><span>${S.stationCount(s.id)}/${S.STATION_CAP}</span></div>`;
       for (const u of us) {
         const t = TYPES[u.type];
         const pickable = call ? canPick(u, call) : true;
@@ -221,6 +221,22 @@
         h += `<div class="unit ${U.selUnits.has(u.id) ? 'sel' : ''} ${call && !pickable ? 'no' : ''}" data-id="${u.id}" title="${u.long} — ${t.vehicle}">
           <span class="dot" style="background:${S.map.TYPE_COL[u.type]}"></span><span class="cs">${u.cs}${u.partner ? '<sup class="pb">2</sup>' : ''}</span>
           <span class="ty">${t.name}${eta}</span><span class="ust ${stateCls(u)}">${U.stateName(u)}</span>${t.standby ? '' : `<i class="fat" title="Fatigue ${Math.round(u.fat || 0)}%" style="--f:${Math.round(u.fat || 0)}%;--fc:${(u.fat || 0) >= 70 ? 'var(--p1)' : (u.fat || 0) >= 45 ? 'var(--gold)' : 'var(--green)'}"></i>`}</div>`;
+      }
+    }
+    // county-wide teams
+    let cu = st.units.filter(S.isCountyTeam);
+    if (cu.length) {
+      if (U.ufilter === 'avail') cu = cu.filter(S.isAvail);
+      if (U.ufilter === 'busy') cu = cu.filter((u) => !S.isAvail(u));
+      if (call) cu.sort((a, b) => (canPick(b, call) - canPick(a, call)) || S.eta(a, call.x, call.y) - S.eta(b, call.x, call.y));
+      h += `<div class="stn county"><span>✦ COUNTY-WIDE TEAMS</span><span>AIR ${S.teamCount('aero')}/${S.TEAMS.aero.max} · SEB ${S.teamCount('seb')}/${S.TEAMS.seb.max}</span></div>`;
+      for (const u of cu) {
+        const t = TYPES[u.type];
+        const pickable = call ? canPick(u, call) : true;
+        const eta = call && pickable ? `<span class="eta">${mmss(S.eta(u, call.x, call.y))}</span>` : '';
+        h += `<div class="unit ${U.selUnits.has(u.id) ? 'sel' : ''} ${call && !pickable ? 'no' : ''}" data-id="${u.id}" title="${u.long} — ${t.vehicle} · based at ${S.STMAP[u.st].name}">
+          <span class="dot" style="background:${S.map.TYPE_COL[u.type]}"></span><span class="cs">${u.cs}</span>
+          <span class="ty">${t.name}${eta}</span><span class="ust ${stateCls(u)}">${U.stateName(u)}</span><i></i></div>`;
       }
     }
     setHTML($('units'), h);
@@ -444,7 +460,7 @@
         const can = st.rank >= z.rank && st.money >= z.cost;
         const stns = S.STATIONS.filter((s) => s.zone === z.id);
         const stHtml = stns.map((s) => {
-          if (st.stations[s.id]) return `<div class="meta"><span>★ ${s.name}</span><span style="color:var(--green)">ONLINE · ${S.stationUnits(s.id).length} units</span></div>`;
+          if (st.stations[s.id]) return `<div class="meta"><span>★ ${s.name}</span><span style="color:var(--green)">ONLINE · ${S.stationCount(s.id)} units</span></div>`;
           if (s.main) return `<div class="meta"><span>★ ${s.name}</span><span>with contract</span></div>`;
           const ok = owned && st.rank >= s.rank && st.money >= s.cost;
           return `<div class="meta"><span>☆ ${s.name}</span><span>${owned ? '' : 'needs contract'}</span></div>
@@ -462,8 +478,8 @@
       const owned = S.STATIONS.filter((s) => st.stations[s.id]);
       if (!st.stations[U.hqStation]) U.hqStation = owned[0].id;
       const sid = U.hqStation;
-      const n = S.stationUnits(sid).length;
-      body = `<div class="stsel">${owned.map((s) => `<b data-act="hqStation" data-id="${s.id}" class="${s.id === sid ? 'on' : ''}">${s.name} · ${S.stationUnits(s.id).length}</b>`).join('')}</div>`;
+      const n = S.stationCount(sid);
+      body = `<div class="stsel">${owned.map((s) => `<b data-act="hqStation" data-id="${s.id}" class="${s.id === sid ? 'on' : ''}">${s.name} · ${S.stationCount(s.id)}</b>`).join('')}</div>`;
       body += `<div class="row2"><span>Station capacity <b style="color:var(--text)">${n}/${S.STATION_CAP}</b></span><span>Specialists are <b style="color:var(--gold)">trained from existing deputies</b>: promoting uses up an available unit of the source class at this station.</span></div><div class="grid">`;
       for (const key of S.UNIT_ORDER) {
         const t = TYPES[key];
@@ -478,19 +494,25 @@
             <button class="buy" data-act="buyUnit" data-id="${key}" ${ok ? '' : 'disabled'}>HIRE DEPUTY ${money(cost)}${n >= S.STATION_CAP ? ' · STATION FULL' : ''}</button></div>`;
         } else {
           const cands = S.promoteCandidates(key, sid);
-          const ok = rankOk && st.money >= cost && cands.length;
+          const full = S.teamFull(key), tm = t.team ? S.TEAMS[t.team] : null;
+          const ok = rankOk && st.money >= cost && cands.length && !full;
           const fromName = TYPES[t.from].name;
           body += `<div class="card ${rankOk ? '' : 'locked'}"><h3><span>${t.name}</span><span class="chips">${caps}</span></h3><div class="d">${t.desc}<br><span style="color:var(--dim2)">${t.vehicle}</span></div>
-            <div class="meta"><span>Upkeep ${money(t.upkeep)}/hr · Speed ${t.speed}</span><span>Fleet: ${have}</span></div>
+            <div class="meta"><span>Upkeep ${money(t.upkeep)}/hr · Speed ${t.speed}</span><span>${tm ? `<b style="color:${full ? 'var(--p1)' : 'var(--gold)'}">County team ${S.teamCount(t.team)}/${tm.max}</b>` : `Fleet: ${have}`}</span></div>
             <div class="meta"><span>Trained from: <b style="color:var(--text)">${fromName}</b></span><span style="color:${cands.length ? 'var(--green)' : 'var(--p1)'}">${cands.length} ready here</span></div>
-            <button class="buy" data-act="promote" data-id="${key}" ${ok ? '' : 'disabled'}>${rankOk ? `TRAIN ${fromName.toUpperCase()} → ${t.name.toUpperCase()} ${money(cost)}` : 'Requires ' + R[t.rank].name}</button></div>`;
+            <button class="buy" data-act="promote" data-id="${key}" ${ok ? '' : 'disabled'}>${full ? `${tm.name.toUpperCase()} FULL (${tm.max})` : rankOk ? `TRAIN ${fromName.toUpperCase()} → ${t.name.toUpperCase()} ${money(cost)}${tm && !TYPES[t.from].team ? ' · FREES A SLOT' : ''}` : 'Requires ' + R[t.rank].name}</button></div>`;
         }
       }
       body += '</div><h4 style="color:var(--dim);letter-spacing:1.4px;font-size:10px;margin:16px 0 6px">UNITS AT THIS STATION</h4><table class="rec">';
-      for (const u of S.stationUnits(sid)) {
+      for (const u of S.stationUnits(sid).filter((x) => !S.isCountyTeam(x))) {
         const pbtn = S.PARTNER_TYPES.includes(u.type) ? (u.partner ? `<button class="btn" style="padding:3px 8px;flex:none;font-size:10px" data-act="unpartner" data-id="${u.id}" title="Back to a one-deputy car (lower payroll)">👥 PARTNERED ✕</button>` : `<button class="btn" style="padding:3px 8px;flex:none;font-size:10px" data-act="partner" data-id="${u.id}" ${st.money >= S.partnerCost() ? '' : 'disabled'} title="Add a second deputy: better odds on calls, stops, arrests and warrants; safer and less fatigue. Payroll x1.6 for this unit.">+ PARTNER ${money(S.partnerCost())}</button>`) : '';
         body += `<tr><td><b class="mono">${u.cs}</b>${u.partner ? ' <span class="pbadge" title="Two-deputy car">👥</span>' : ''} · ${TYPES[u.type].name}</td><td>${U.stateName(u)} ${pbtn} ${S.isAvail(u) && st.units.length > 1 ? `<button class="btn" style="padding:3px 8px;flex:none;font-size:10px" data-act="sell" data-id="${u.id}">DECOMMISSION +${money((u.value || 0) * 0.4)}</button>` : ''}</td></tr>`;
       }
+      body += '</table>';
+      const cu = st.units.filter(S.isCountyTeam);
+      body += `<h4 style="color:var(--dim);letter-spacing:1.4px;font-size:10px;margin:16px 0 6px">COUNTY-WIDE TEAMS · AERO ${S.teamCount('aero')}/${S.TEAMS.aero.max} · SEB ${S.teamCount('seb')}/${S.TEAMS.seb.max} · don't use station slots</h4><table class="rec">`;
+      for (const u of cu) body += `<tr><td><b class="mono">${u.cs}</b> · ${TYPES[u.type].name} <span style="color:var(--dim2)">(based at ${S.STMAP[u.st].name})</span></td><td>${U.stateName(u)} ${S.isAvail(u) ? `<button class="btn" style="padding:3px 8px;flex:none;font-size:10px" data-act="sell" data-id="${u.id}">DECOMMISSION +${money((u.value || 0) * 0.4)}</button>` : ''}</td></tr>`;
+      if (!cu.length) body += '<tr><td style="color:var(--dim)">None yet. Train a Patrol deputy into Aero or SEB above.</td><td></td></tr>';
       body += '</table>';
     } else if (U.hqTab === 'equip') {
       body = `<div class="stsel">${S.UNIT_ORDER.map((k) => `<b data-act="equipType" data-id="${k}" class="${k === U.equipType ? 'on' : ''}">${TYPES[k].name}</b>`).join('')}</div><div class="grid">`;
