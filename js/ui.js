@@ -48,6 +48,7 @@
     U.render(true);
   };
   U.clickStation = function (s) {
+    if (s.team) { U.openHQ('fleet'); return; }
     if (S.st.stations[s.id]) { U.hqStation = s.id; U.openHQ('fleet'); }
     else U.openHQ('jur');
   };
@@ -213,7 +214,7 @@
     };
     let h = '';
     for (const s of S.STATIONS) {
-      if (!st.stations[s.id]) continue;
+      if (!st.stations[s.id] || s.team) continue;
       h += group(s.id, '★ ' + shortSt(s.name), st.units.filter((u) => u.st === s.id && !S.isCountyTeam(u)), '', `Available / total · patrol ${S.typeCount(s.id, 'patrol')}/${S.STATION_CAPS.patrol}`);
     }
     const cu = st.units.filter(S.isCountyTeam);
@@ -359,6 +360,7 @@
         const can = st.rank >= z.rank && st.money >= z.cost;
         const stns = S.STATIONS.filter((s) => s.zone === z.id);
         const stHtml = stns.map((s) => {
+          if (s.team) return `<div class="meta"><span>✦ ${s.name}</span><span style="color:#fca5a5">SEB STAGING · ${S.teamCount(s.team)} operators</span></div>`;
           if (st.stations[s.id]) return `<div class="meta"><span>★ ${s.name}</span><span style="color:var(--green)">ONLINE · ${S.stationCount(s.id)} units</span></div>`;
           if (s.main) return `<div class="meta"><span>★ ${s.name}</span><span>with contract</span></div>`;
           const ok = owned && st.rank >= s.rank && st.money >= s.cost;
@@ -375,8 +377,8 @@
       }
       body += '</div>';
     } else if (U.hqTab === 'fleet') {
-      const owned = S.STATIONS.filter((s) => st.stations[s.id]);
-      if (!st.stations[U.hqStation]) U.hqStation = owned[0].id;
+      const owned = S.STATIONS.filter((s) => st.stations[s.id] && !s.team);
+      if (!st.stations[U.hqStation] || S.STMAP[U.hqStation].team) U.hqStation = owned[0].id;
       const sid = U.hqStation;
       const n = S.stationCount(sid);
       body = `<div class="stsel">${owned.map((s) => `<b data-act="hqStation" data-id="${s.id}" class="${s.id === sid ? 'on' : ''}">${s.name} · ${S.stationCount(s.id)}</b>`).join('')}</div>`;
@@ -473,7 +475,7 @@
       const s = st.stats;
       const rows = [['Calls handled', s.handled], ['Calls failed', s.failed], ['Calls with no response', s.expired], ['Success rate', s.handled + s.failed + s.expired ? Math.round((s.handled / (s.handled + s.failed + s.expired)) * 100) + '%' : '—'],
         ['Best streak', s.bestStreak], ['Traffic / pedestrian stops', s.stops], ['Patrol arrests', s.arrests], ['Warrants served', s.warrants], ['Patrol revenue', money(s.patrolIncome)], ['Rewards earned', money(s.earned)], ['Current budget / hr', money(S.income())], ['Payroll / hr', money(S.payroll())],
-        ['Jurisdictions', Object.keys(st.zones).length + ' / ' + S.ZONES.length], ['Stations', Object.keys(st.stations).length + ' / ' + S.STATIONS.length], ['Units', st.units.length],
+        ['Jurisdictions', Object.keys(st.zones).length + ' / ' + S.ZONES.length], ['Stations', S.STATIONS.filter((s) => st.stations[s.id] && !s.team).length + ' / ' + S.STATIONS.filter((s) => !s.team).length], ['Units', st.units.length],
         ['Watches retired (prestige)', S.meta.prestiges], ['Challenge Coins', S.meta.coins], ['Best day reached', S.meta.best.day]];
       body = `<table class="rec">${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`;
     }

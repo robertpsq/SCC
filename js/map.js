@@ -289,6 +289,12 @@
     // station counters
     for (const s of S.STATIONS) {
       if (!st.stations[s.id]) continue;
+      if (s.team) {
+        const n = st.units.filter((u) => u.st === s.id && S.isAvail(u)).length, [sx, sy] = toScreen(s.x, s.y);
+        ctx.font = 'bold 9px Consolas'; ctx.textAlign = 'center'; ctx.fillStyle = '#fca5a5';
+        ctx.fillText(`SEB ${n}`, sx, sy + 20);
+        continue;
+      }
       const n = st.units.filter((u) => u.st === s.id && S.isAvail(u) && !S.isCountyTeam(u)).length;
       const [sx, sy] = toScreen(s.x, s.y);
       ctx.font = 'bold 9px Consolas'; ctx.textAlign = 'center';

@@ -27,6 +27,8 @@ SCC.ZONES = [
 SCC.STATIONS = [
   { id: 'davis',     zone: 'davis',    name: 'Davis Sheriff Station',         code: 1, x: 490, y: 1235, main: true },
   { id: 'lsia',      zone: 'davis',    name: 'Aero Bureau Hangar — LSIA',     code: 7, x: 330, y: 1300, cost: 18000, rank: 3 },
+  // SEB staging facility beside the airport: always operational, houses only the county-wide SEB team.
+  { id: 'nmtc',      zone: 'davis',    name: 'Nelson Moler Training Center',  code: 11, x: 425, y: 1296, team: 'seb' },
   { id: 'vespucci',  zone: 'vespucci', name: 'Vespucci Beach Substation',     code: 2, x: 275, y: 1095, main: true },
   { id: 'vinewood',  zone: 'vinewood', name: 'East Vinewood Station',         code: 3, x: 610, y: 1040, main: true },
   { id: 'lamesa',    zone: 'vinewood', name: 'La Mesa Substation',            code: 8, x: 705, y: 1165, cost: 16000, rank: 3 },

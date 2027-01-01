@@ -66,7 +66,7 @@
       money: 6000 + 5000 * S.perk('seed'),
       trust: Math.min(100, 60 + 10 * S.perk('goodwill')),
       xp: 0, rank: 0, clock: 7 * 60, day: 1,
-      zones: { davis: true }, stations: { davis: true },
+      zones: { davis: true }, stations: { davis: true, nmtc: true },
       units: [], calls: [], nid: 1, csCount: {},
       upgrades: {}, cup: {}, sgts: {}, auto: { level: 3, on: true }, crime: {}, wave: null, waveT: 600,
       stats: { handled: 0, failed: 0, expired: 0, earned: 0, streak: 0, bestStreak: 0, stops: 0, arrests: 0, warrants: 0, patrolIncome: 0 }, patrolOn: true,
@@ -124,6 +124,7 @@
     st.zones.davis = true;
     for (const s in st.stations) if (!STMAP[s]) delete st.stations[s];
     st.stations.davis = true;
+    st.stations.nmtc = true;
     for (const z in st.sgts) if (!st.zones[z] || !S.SERGEANTS.some((x) => x.id === st.sgts[z])) delete st.sgts[z];
     st.calls = (st.calls || []).filter((c) => c && CALLMAP[c.t]);
     const callIds = new Set(st.calls.map((c) => c.id));
@@ -132,6 +133,8 @@
     for (const u of st.units) if (S.CERTS[u.type]) { u.certs = [u.type]; u.type = S.CERTS[u.type].base; }
     for (const u of st.units) {
       if (!STMAP[u.st] || !st.stations[u.st]) u.st = 'davis';
+      if (TYPES[u.type].team === 'seb' && u.st !== 'nmtc') { u.st = 'nmtc'; if (u.state === 'avail') { u.x = STMAP.nmtc.x; u.y = STMAP.nmtc.y; } }
+      if (STMAP[u.st].team && TYPES[u.type].team !== STMAP[u.st].team) u.st = 'davis';
       if (!isFinite(u.x) || !isFinite(u.y)) { u.x = STMAP[u.st].x; u.y = STMAP[u.st].y; }
       if (!STATES.includes(u.state)) u.state = 'returning';
       if ((u.state === 'enroute' || u.state === 'onscene') && !callIds.has(u.call)) { u.state = 'returning'; u.call = null; }
@@ -267,7 +270,7 @@
     const st = S.st, t = TYPES[type];
     if (t.from) return false;
     const cost = S.unitCost(type, sid);
-    if (st.rank < t.rank || st.money < cost || !st.stations[sid]) return false;
+    if (st.rank < t.rank || st.money < cost || !st.stations[sid] || STMAP[sid].team) return false;
     if (S.typeFull(sid, type)) return false;
     st.money -= cost;
     const u = S.addUnit(type, sid);
@@ -302,6 +305,7 @@
     if (u.state === 'stop') { u.state = 'patrol'; u.act = null; }
     const fromSt = u.st;
     if (type === 'air' && st.stations.lsia) u.st = 'lsia'; // Aero flies out of the LSIA hangar when you own it
+    if (t.team === 'seb') u.st = 'nmtc'; // SEB is staged at the Nelson Moler Training Center
     [u.cs, u.long] = nextCallsign(type, u.st);
     u.value = (u.value || 0) + cost;
     if (t.team && !TYPES[t.from].team) S.log('SCC', `${S.TEAMS[t.team].name} now ${S.teamCount(t.team)}/${S.TEAMS[t.team].max}. A slot opened up at ${STMAP[fromSt].name}.`, 'sys');
@@ -1331,7 +1335,7 @@
   S.income = function () {
     const st = S.st;
     const z = Object.keys(st.zones).length;
-    const extraSt = Object.keys(st.stations).length - z;
+    const extraSt = Object.keys(st.stations).filter((k) => STMAP[k] && !STMAP[k].team).length - z;
     return Math.round((70 + 110 * z + 45 * extraSt) * (0.4 + st.trust / 100) * (1 + 0.2 * S.up('lobby')) * (1 + 0.15 * S.perk('favor')) * (1 + S.sgtList().reduce((a, x) => a + (x.budget || 0), 0)));
   };
   S.payroll = function () { return S.st.units.reduce((a, u) => a + TYPES[u.type].upkeep * (u.partner ? 1.6 : 1) + (u.certs || []).reduce((b, c) => b + (S.CERTS[c] ? S.CERTS[c].upkeep : 0), 0), 0); };
@@ -1384,7 +1388,7 @@
   S.coinsForRun = function () {
     const st = S.st;
     const z = Object.keys(st.zones).length;
-    const stn = Object.keys(st.stations).length;
+    const stn = Object.keys(st.stations).filter((k) => STMAP[k] && !STMAP[k].team).length;
     return Math.floor(st.xp / 1200) + 3 * (z - 1) + (stn - z) + Math.floor(st.day / 2);
   };
   S.canPrestige = () => S.st.rank >= S.PRESTIGE_RANK;
@@ -1416,7 +1420,7 @@
   };
   function roomyStation() {
     const st = S.st;
-    const list = Object.keys(st.stations).filter((s) => STMAP[s] && !S.typeFull(s, 'patrol'));
+    const list = Object.keys(st.stations).filter((s) => STMAP[s] && !STMAP[s].team && !S.typeFull(s, 'patrol'));
     list.sort((a, b) => S.typeCount(a, 'patrol') - S.typeCount(b, 'patrol'));
     return list[0] || null;
   }
