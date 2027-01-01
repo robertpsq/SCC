@@ -32,6 +32,8 @@
     try { S.meta = JSON.parse(localStorage.getItem('scc_meta')) || null; } catch (e) { S.meta = null; }
     const md = { coins: 0, perks: {}, prestiges: 0, lifetimeCoins: 0, best: { day: 0, xp: 0, handled: 0 } };
     if (!S.meta || typeof S.meta !== 'object') S.meta = md; else fillDefaults(S.meta, md);
+    // CAD is automatic for everyone now: refund the old Legacy CAD License perk
+    if (S.meta.perks && S.meta.perks.legacycad) { delete S.meta.perks.legacycad; S.meta.coins += 8; try { localStorage.setItem('scc_meta', JSON.stringify(S.meta)); } catch (e) {} }
   };
   S.saveMeta = function () { try { localStorage.setItem('scc_meta', JSON.stringify(S.meta)); } catch (e) { console.warn('SCC meta save failed', e); } };
   S.perk = (id) => (S.meta && S.meta.perks[id]) || 0;
@@ -66,7 +68,7 @@
       xp: 0, rank: 0, clock: 7 * 60, day: 1,
       zones: { davis: true }, stations: { davis: true },
       units: [], calls: [], nid: 1, csCount: {},
-      upgrades: {}, cup: {}, sgts: {}, auto: { level: S.perk('legacycad') ? 1 : 0, on: true },
+      upgrades: {}, cup: {}, sgts: {}, auto: { level: 3, on: true },
       stats: { handled: 0, failed: 0, expired: 0, earned: 0, streak: 0, bestStreak: 0, stops: 0, arrests: 0, warrants: 0, patrolIncome: 0 }, patrolOn: true,
       day0: null, log: [], spawnT: 4, majorT: rnd(900, 1400), eventT: rnd(400, 700),
       wx: { id: 'clear', t: 240 }, buffs: { directive: 0 },
@@ -221,6 +223,9 @@
   // units that use one of the station's slots (county-wide team members don't)
   S.isCountyTeam = (u) => !!TYPES[u.type].team;
   S.stationCount = (sid) => S.st.units.filter((u) => u.st === sid && !TYPES[u.type].team).length;
+  S.typeCount = (sid, type) => S.st.units.filter((u) => u.st === sid && u.type === type).length;
+  S.typeCap = (type) => S.STATION_CAPS[type] || Infinity;
+  S.typeFull = (sid, type) => !TYPES[type].team && S.typeCount(sid, type) >= S.typeCap(type);
   S.teamOf = (type) => TYPES[type] && TYPES[type].team;
   S.teamCount = (team) => S.st.units.filter((u) => TYPES[u.type].team === team).length;
   S.teamFull = (type) => { const tm = S.teamOf(type); return !!tm && TYPES[TYPES[type].from] && TYPES[TYPES[type].from].team !== tm && S.teamCount(tm) >= S.TEAMS[tm].max; };
@@ -236,7 +241,7 @@
     if (t.from) return false;
     const cost = S.unitCost(type, sid);
     if (st.rank < t.rank || st.money < cost || !st.stations[sid]) return false;
-    if (!TYPES[type].team && S.stationCount(sid) >= S.STATION_CAP) return false;
+    if (S.typeFull(sid, type)) return false;
     st.money -= cost;
     const u = S.addUnit(type, sid);
     S.log(u.cs, `${t.name} assigned to ${STMAP[sid].name}. 10-8.`, 'sys');
@@ -253,7 +258,7 @@
     const st = S.st, t = TYPES[type];
     const u = S.unitById(uid);
     const cost = u ? S.unitCost(type, u.st) : Infinity;
-    if (!u || !t.from || u.type !== t.from || !S.isAvail(u) || st.rank < t.rank || st.money < cost || S.teamFull(type)) return false;
+    if (!u || !t.from || u.type !== t.from || !S.isAvail(u) || st.rank < t.rank || st.money < cost || S.teamFull(type) || S.typeFull(u.st, type)) return false;
     st.money -= cost;
     const old = u.cs;
     u.type = type;
@@ -343,16 +348,6 @@
     st.money -= up.costs[lvl];
     st.upgrades[id] = lvl + 1;
     S.log('SCC', `${up.name} — level ${lvl + 1} installed.`, 'good');
-    S.emit('buy');
-    return true;
-  };
-  S.buyAuto = function () {
-    const st = S.st, next = S.AUTOCAD[st.auto.level + 1];
-    if (!next || st.rank < next.rank || st.money < next.cost) return false;
-    st.money -= next.cost;
-    st.auto.level++;
-    st.auto.on = true;
-    S.log('CAD', `${next.name} online. Automated dispatching enabled.`, 'good');
     S.emit('buy');
     return true;
   };
@@ -777,7 +772,7 @@
       }
     } else {
       gainXP(T.xp * 0.3);
-      adjustTrust(-[0, 5, 3, 1.5][call.pr] * mult * (call.sus === 'goa' ? 0.6 : 1) * (call.followOf ? 0.5 : 1));
+      adjustTrust(-[0, 4, 2.2, 1.1][call.pr] * mult * (call.sus === 'goa' ? 0.6 : 1) * (call.followOf ? 0.5 : 1));
       st.stats.failed++; st.day0.failed++; st.stats.streak = 0;
       call.result = { ok: false };
       let failMsg = pick(FAIL_MSG);
@@ -829,21 +824,18 @@
   }
 
   // ---------- Auto-dispatch ----------
+  // Dispatch is fully automatic: CAD assigns the best units to every call.
+  const CAD_DELAY = 2;
   function autoDispatch() {
-    const st = S.st, L = st.auto.level;
-    if (!L || !st.auto.on) return;
-    const cfg = S.AUTOCAD[L];
-    const calls = st.calls.filter((c) => (c.state === 'pending' || c.state === 'backup') && c.age >= cfg.delay)
+    const st = S.st;
+    const calls = st.calls.filter((c) => (c.state === 'pending' || c.state === 'backup') && c.age >= CAD_DELAY)
       .sort((a, b) => a.pr - b.pr || a.hold - b.hold);
     for (const c of calls) {
-      const minPr = L === 1 ? 3 : L === 2 ? 2 : 1;
-      if (c.pr < minPr) continue;
-      if (c.state === 'backup' && L < 3) continue;
-      if (L === 1 && Object.keys(c.req).some((k) => k !== 'patrol' && k !== 'traffic')) continue;
-      const rec = S.recommend(c, { bonus: L === 3, bonusEta: 25, divert: L === 3 && c.pr === 1 });
+      const rec = S.recommend(c, { bonus: true, bonusEta: 25, divert: c.pr === 1 });
       if (!rec.length) continue;
       const ev = S.evaluate(c, c.units.map(S.unitById).filter(Boolean).concat(rec));
-      if (ev.missing.length === 0 || (L === 3 && c.hold < c.holdMax * 0.5)) S.dispatch(c.id, rec.map((u) => u.id), true);
+      // send a full response, or whatever is free once the caller is running out of patience
+      if (ev.missing.length === 0 || c.hold < c.holdMax * 0.6 || c.state === 'backup') S.dispatch(c.id, rec.map((u) => u.id), true);
     }
   }
 
@@ -1287,14 +1279,13 @@
       if (id === 'seed') st.money += 5000;
       if (id === 'goodwill') st.trust = Math.min(100, st.trust + 10);
       if (id === 'legacy') { const s = roomyStation(); if (s) S.addUnit('patrol', s, true); }
-      if (id === 'legacycad' && st.auto.level < 1) { st.auto.level = 1; st.auto.on = true; }
     }
     return true;
   };
   function roomyStation() {
     const st = S.st;
-    const list = Object.keys(st.stations).filter((s) => STMAP[s] && S.stationCount(s) < S.STATION_CAP);
-    list.sort((a, b) => S.stationCount(a) - S.stationCount(b));
+    const list = Object.keys(st.stations).filter((s) => STMAP[s] && !S.typeFull(s, 'patrol'));
+    list.sort((a, b) => S.typeCount(a, 'patrol') - S.typeCount(b, 'patrol'));
     return list[0] || null;
   }
   S.canRequisition = function (id) {

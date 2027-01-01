@@ -44,50 +44,14 @@
   U.clickUnit = function (id) {
     const u = S.unitById(id);
     if (!u) return;
-    if (U.selCall) {
-      const c = S.getCall(U.selCall);
-      if (!c) return;
-      if (U.selUnits.has(id)) U.selUnits.delete(id);
-      else if (canPick(u, c)) U.selUnits.add(id);
-      else if (!S.canSend(u, c)) U.toast('SEB ON STANDBY', 'SEB only deploys to calls that need a tactical response.', 'bad');
-      S.audio.play('click');
-    } else {
-      S.map.focus(u.x, u.y, Math.max(S.map.cam.z, 2.2));
-    }
+    S.map.focus(u.x, u.y, Math.max(S.map.cam.z, 2.2));
     U.render(true);
   };
-  function canPick(u, c) {
-    if (c.units.includes(u.id) || !S.canSend(u, c)) return false;
-    if (S.isAvail(u)) return true;
-    if (u.state === 'enroute') { const o = S.getCall(u.call); return o && o.pr > c.pr; }
-    return false;
-  }
   U.clickStation = function (s) {
     if (S.st.stations[s.id]) { U.hqStation = s.id; U.openHQ('fleet'); }
     else U.openHQ('jur');
   };
   U.clickZone = function (z) { if (!S.st.zones[z.id]) U.openHQ('jur'); else U.clearSel(); };
-  U.recommend = function () {
-    const c = S.getCall(U.selCall);
-    if (!c || c.state === 'done') return;
-    const rec = S.recommend(c, { divert: c.pr === 1 });
-    U.selUnits = new Set(rec.map((u) => u.id));
-    if (!rec.length) U.toast('NO UNITS', 'No suitable units are available right now.', 'bad');
-    S.audio.play('click');
-    U.render(true);
-  };
-  U.dispatchSel = function () {
-    const c = S.getCall(U.selCall);
-    if (!c || !U.selUnits.size) return;
-    const n = S.dispatch(c.id, [...U.selUnits]);
-    if (!n) return;
-    if (S.st.tut === 1) S.st.tut = 2;
-    U.selUnits.clear();
-    // advance to the next waiting call
-    const next = sortedCalls().find((x) => (x.state === 'pending' || x.state === 'backup') && x.id !== c.id);
-    U.selCall = next ? next.id : null;
-    U.render(true);
-  };
   U.nextCall = function () {
     const list = sortedCalls().filter((c) => c.state !== 'done');
     if (!list.length) return;
@@ -143,9 +107,6 @@
     $('xpN').textContent = nx ? `${st.xp} / ${nx.xp} XP` : `${st.xp} XP · MAX`;
     $('xpBar').style.width = nx ? ((st.xp - r.xp) / (nx.xp - r.xp)) * 100 + '%' : '100%';
     document.querySelectorAll('#speed button').forEach((b) => b.classList.toggle('on', +b.dataset.s === U.speed));
-    const as = $('autoState');
-    if (!st.auto.level) { as.textContent = 'LOCKED'; as.className = ''; }
-    else { as.textContent = (st.auto.on ? 'ON ' : 'OFF ') + ['', 'I', 'II', 'III'][st.auto.level]; as.className = st.auto.on ? 'on' : ''; }
     $('rate').textContent = `~${(S.callRate() * 60).toFixed(1)} calls/hr · ${st.units.length} units · payroll ${money(S.payroll())}/hr`;
   }
 
@@ -212,13 +173,11 @@
       let us = st.units.filter((u) => u.st === s.id && !S.isCountyTeam(u));
       if (U.ufilter === 'avail') us = us.filter(S.isAvail);
       if (U.ufilter === 'busy') us = us.filter((u) => !S.isAvail(u));
-      if (call) us.sort((a, b) => (canPick(b, call) - canPick(a, call)) || S.eta(a, call.x, call.y) - S.eta(b, call.x, call.y));
-      h += `<div class="stn"><span>★ ${s.name}</span><span>${S.stationCount(s.id)}/${S.STATION_CAP}</span></div>`;
+      h += `<div class="stn"><span>★ ${s.name}</span><span title="Patrol deputies / limit at this station">${S.typeCount(s.id, 'patrol')}/${S.STATION_CAPS.patrol}</span></div>`;
       for (const u of us) {
         const t = TYPES[u.type];
-        const pickable = call ? canPick(u, call) : true;
-        const eta = call && pickable ? `<span class="eta">${mmss(S.eta(u, call.x, call.y))}</span>` : '';
-        h += `<div class="unit ${U.selUnits.has(u.id) ? 'sel' : ''} ${call && !pickable ? 'no' : ''}" data-id="${u.id}" title="${u.long} — ${t.vehicle}">
+        const eta = '';
+        h += `<div class="unit ${call && call.units.includes(u.id) ? 'sel' : ''}" data-id="${u.id}" title="${u.long} — ${t.vehicle}">
           <span class="dot" style="background:${S.map.TYPE_COL[u.type]}"></span><span class="cs">${u.cs}${u.partner ? '<sup class="pb">2</sup>' : ''}</span>
           <span class="ty">${t.name}${eta}</span><span class="ust ${stateCls(u)}">${U.stateName(u)}</span>${t.standby ? '' : `<i class="fat" title="Fatigue ${Math.round(u.fat || 0)}%" style="--f:${Math.round(u.fat || 0)}%;--fc:${(u.fat || 0) >= 70 ? 'var(--p1)' : (u.fat || 0) >= 45 ? 'var(--gold)' : 'var(--green)'}"></i>`}</div>`;
       }
@@ -228,13 +187,11 @@
     if (cu.length) {
       if (U.ufilter === 'avail') cu = cu.filter(S.isAvail);
       if (U.ufilter === 'busy') cu = cu.filter((u) => !S.isAvail(u));
-      if (call) cu.sort((a, b) => (canPick(b, call) - canPick(a, call)) || S.eta(a, call.x, call.y) - S.eta(b, call.x, call.y));
       h += `<div class="stn county"><span>✦ COUNTY-WIDE TEAMS</span><span>AIR ${S.teamCount('aero')}/${S.TEAMS.aero.max} · SEB ${S.teamCount('seb')}/${S.TEAMS.seb.max}</span></div>`;
       for (const u of cu) {
         const t = TYPES[u.type];
-        const pickable = call ? canPick(u, call) : true;
-        const eta = call && pickable ? `<span class="eta">${mmss(S.eta(u, call.x, call.y))}</span>` : '';
-        h += `<div class="unit ${U.selUnits.has(u.id) ? 'sel' : ''} ${call && !pickable ? 'no' : ''}" data-id="${u.id}" title="${u.long} — ${t.vehicle} · based at ${S.STMAP[u.st].name}">
+        const eta = '';
+        h += `<div class="unit ${call && call.units.includes(u.id) ? 'sel' : ''}" data-id="${u.id}" title="${u.long} — ${t.vehicle} · based at ${S.STMAP[u.st].name}">
           <span class="dot" style="background:${S.map.TYPE_COL[u.type]}"></span><span class="cs">${u.cs}</span>
           <span class="ty">${t.name}${eta}</span><span class="ust ${stateCls(u)}">${U.stateName(u)}</span><i></i></div>`;
       }
@@ -248,107 +205,32 @@
     if (!c || c.state === 'done') { if (c && c.state === 'done') U.selCall = null; el.classList.add('hidden'); el._h = null; return; }
     el.classList.remove('hidden');
     const assigned = c.units.map(S.unitById).filter(Boolean);
-    const sel = [...U.selUnits].map(S.unitById).filter(Boolean);
-    const all = assigned.concat(sel);
-    const ev = estimate(c, all);
+    const ev = estimate(c, assigned);
     let slots = '';
     for (const cap of Object.keys(c.req)) {
       const k = S.CAPS[cap];
       const subs = ev.subs.filter((x) => x === cap).length;
       for (let i = 0; i < c.req[cap]; i++) {
         const cls = i < ev.fill[cap] ? '' : i < ev.fill[cap] + subs ? 'sub' : 'empty';
-        slots += `<span class="slot ${cls}" style="color:${k.color};border-color:${k.color}" title="${cls === 'sub' ? 'Filled by a substitute unit (reduced effectiveness)' : k.name}">${k.short}${cls === 'sub' ? '~' : ''}</span>`;
+        slots += `<span class="slot ${cls}" style="color:${k.color};border-color:${k.color}" title="${k.name}">${k.short}</span>`;
       }
     }
-    let bonus = '';
-    for (const b of c.bonus) { const k = S.CAPS[b]; bonus += `<span class="slot bonus ${ev.bonusHits.includes(b) ? '' : 'empty'}" style="color:${k.color};border-color:${k.color}" title="Optional — raises success and reward">+${k.short}</span>`; }
+    for (const b of c.bonus) { const k = S.CAPS[b]; slots += `<span class="slot bonus ${ev.bonusHits.includes(b) ? '' : 'empty'}" style="color:${k.color};border-color:${k.color}" title="Optional: ${k.name}">+${k.short}</span>`; }
     const pct = Math.round(ev.chance * 100);
     const pcol = pct >= 75 ? 'var(--green)' : pct >= 50 ? 'var(--p2)' : 'var(--p1)';
     const si = c.sus ? S.SUS_INFO[c.susKnown ? c.sus : 'unk'] : null;
-    let susLine = '';
-    if (si) {
-      susLine = `<div class="kv"><span>Suspect</span><b style="color:${si.col}">${si.label}</b></div>`;
-      if (c.susKnown && si.tip) susLine += `<div class="warnline">➜ ${si.tip}.</div>`;
-      if (!c.susKnown) {
-        const d = S.SUSPECTS[c.t];
-        const parts = [];
-        if (d.on) parts.push(`${Math.round(d.on * 100)}% on scene`);
-        if (d.run) parts.push(`${Math.round(d.run * 100)}% running`);
-        if (d.goa) parts.push(`${Math.round(d.goa * 100)}% GOA`);
-        susLine += `<div class="asg">Likely: ${parts.join(' · ')} — revealed when units arrive.</div>`;
-      }
-    }
-    const warn = [];
-    if (ev.missing.length) warn.push(`Missing: ${[...new Set(ev.missing)].map((m) => S.CAPS[m].name).join(', ')} — heavy penalty.`);
-    if (ev.subs.length) warn.push(`Substitutes in use for ${[...new Set(ev.subs)].map((m) => S.CAPS[m].short).join(', ')}.`);
-    if (c.state === 'backup') warn.unshift(c.wait === 'assist' ? `Deputies on scene request ${c.want.map((w) => S.CAPS[w].name).join(' or ')}!` : '997 — deputies on scene request backup!');
-    const asg = assigned.map((u) => `${u.cs} <span style="color:var(--dim2)">(${U.stateName(u)})</span>`).join(', ');
-    // ---- unit picker ----
-    const need = {};
-    const evA = S.evaluate(c, all);
-    for (const k of Object.keys(c.req)) need[k] = c.req[k] - evA.fill[k];
-    const wants = c.state === 'backup' && c.wait === 'assist' ? c.want : [];
-    const rows = [];
-    for (const un of S.st.units) {
-      if (c.units.includes(un.id) || un.state === 'down' || un.state === 'oos') continue;
-      const isSel = U.selUnits.has(un.id);
-      const ok = isSel || canPick(un, c);
-      const standby = !S.canSend(un, c);
-      if (!ok && !standby) continue;
-      const caps = TYPES[un.type].caps;
-      let delta = 0;
-      if (!standby) {
-        if (isSel) delta = ev.chance - estimate(c, all.filter((x) => x !== un)).chance;
-        else delta = estimate(c, all.concat([un])).chance - ev.chance;
-      }
-      let role = 'Extra unit', rc = 'var(--dim)';
-      if (standby) { role = 'SEB standby — tactical calls only'; rc = '#fca5a5'; }
-      else if (wants.some((w) => caps.includes(w))) { role = c.sus === 'run' ? 'Catches the runner' : 'Investigates the case'; rc = 'var(--p2)'; }
-      else if (caps.some((k) => c.req[k] && (isSel ? true : need[k] > 0))) { const k = caps.find((q) => c.req[q]); role = `Fills ${S.CAPS[k].short} slot`; rc = S.CAPS[k].color; }
-      else if (caps.some((k) => c.bonus.includes(k))) { const k = caps.find((q) => c.bonus.includes(q)); role = `+${S.CAPS[k].short} support`; rc = S.CAPS[k].color; }
-      else if (delta > 0.04) { role = 'Substitute'; rc = 'var(--dim)'; }
-      if (un.partner && !standby) role += ' · 2-deputy car';
-      const home = S.STMAP[un.st] && S.STMAP[un.st].zone;
-      if (home && c.zone && home !== c.zone) role += ` · from ${S.ZMAP[home].name.replace('Blaine County — ', '').replace(' Los Santos', ' LS')}`;
-      rows.push({ un, isSel, standby, delta, role, rc, eta: S.eta(un, c.x, c.y) });
-    }
-    // Order is fixed when the card opens, so rows don't jump under the cursor when units are ticked.
-    const key = rows.map((r) => r.un.id).sort((p, q) => p - q).join(',');
-    if (!U._ord || U._ord.call !== c.id || U._ord.key !== key) {
-      const ids = rows.slice().sort((a, b) => (a.standby - b.standby) || (b.delta + (b.isSel ? 1 : 0) - a.delta - (a.isSel ? 1 : 0)) || (a.eta - b.eta)).map((r) => r.un.id);
-      U._ord = { call: c.id, key, ids };
-    }
-    const ord = U._ord.ids;
-    rows.sort((a, b) => ord.indexOf(a.un.id) - ord.indexOf(b.un.id));
-    const picker = rows.slice(0, 24).map((r) => {
-      const t = TYPES[r.un.type];
-      const useful = !r.standby && r.role !== 'Extra unit';
-      const tag = r.standby ? 'standby' : r.role.startsWith('Fills') || r.role.startsWith('Catches') || r.role.startsWith('Investigates') ? 'needed' : '';
-      return `<div class="pick ${r.isSel ? 'on' : ''} ${r.standby ? 'dis' : ''} ${useful ? '' : 'meh'}" data-pick="${r.un.id}" title="${r.role}">
-        <span class="cb">${r.isSel ? '✔' : ''}</span>
-        <span class="dot" style="background:${S.map.TYPE_COL[r.un.type]}"></span>
-        <span class="pcs mono">${r.un.cs}${r.un.partner ? '<sup class="pb">2</sup>' : ''}</span>
-        <span class="pty">${t.name}${tag ? ` <small class="tg ${tag}" style="${tag === 'needed' ? `color:${r.rc}` : ''}">${tag === 'needed' ? 'NEEDED' : 'STANDBY'}</small>` : ''}</span>
-        <span class="peta mono">${mmss(r.eta)}</span>
-      </div>`;
-    }).join('') || '<div class="asg" style="padding:8px">No units free. Wait for units to go 10-8.</div>';
-    const timer = c.state === 'pending' ? `⏱ ${mmss(c.hold)}` : c.state === 'backup' ? `⏱ ${mmss(c.hold)}` : c.state === 'active' ? `On scene ${Math.round((c.scene / c.sceneMax) * 100)}%` : 'En route';
+    const timer = c.state === 'active' ? `On scene ${Math.round((c.scene / c.sceneMax) * 100)}%` : c.state === 'pending' || c.state === 'backup' ? `⏱ ${mmss(c.hold)}` : 'En route';
     const sus = si && c.susKnown ? ` · <b style="color:${si.col}">${si.label}</b>` : '';
     const alert = c.state === 'backup' ? (c.wait === 'assist' ? `Scene requests ${c.want.map((w) => S.CAPS[w].name).join(' or ')}` : '997 · units need backup') : '';
-    const canAid = c.state === 'pending' && !c.major && !assigned.length;
+    const rows = assigned.map((x) => `<div class="pick on"><span class="dot" style="background:${S.map.TYPE_COL[x.type]}"></span><span class="pcs mono">${x.cs}</span><span class="pty">${TYPES[x.type].name}</span><span class="peta mono">${x.state === 'enroute' ? mmss(S.eta(x, c.x, c.y)) : U.stateName(x)}</span></div>`).join('');
+    const status = assigned.length ? '' : `<div class="cadwait">CAD is looking for free units…${S.st.units.some(S.isAvail) ? '' : ' <b>none available</b>. Hire more deputies in HQ.'}</div>`;
     setHTML(el, `
       <div class="hd"><span class="code" style="color:${S.map.PR_COL[c.pr]}">${c.code}</span><span class="nm">${c.name}</span><span class="tmr mono ${c.state === 'pending' && c.hold < 15 ? 'low' : ''}">${timer}</span><button class="x" data-act="close">✕</button></div>
       <div class="cloc">📍 ${c.loc}${sus}</div>
       ${alert ? `<div class="calert">⚠ ${alert}</div>` : ''}
-      <div class="slots">${slots}${bonus}</div>
-      ${asg ? `<div class="asg">On call: ${assigned.map((x) => x.cs).join(' · ')}</div>` : ''}
-      <div class="picker" id="picker">${picker}</div>
-      <div class="chance"><span class="pct" style="color:${pcol}">${pct}%</span><div class="bar"><i style="width:${pct}%;background:${pcol}"></i></div></div>
-      <div class="btnrow">
-        <button class="btn" data-act="rec" title="Pick the best nearby units [R]">AUTO</button>
-        <button class="btn go ${c.pr === 1 ? 'p1' : ''}" data-act="disp" ${sel.length ? '' : 'disabled'} style="flex:2">${sel.length ? `SEND ${sel.length}` : 'PICK UNITS'}</button>
-        ${canAid ? `<button class="btn aidb" data-act="aid" ${S.st.money >= S.aidCost(c) ? '' : 'disabled'} title="Hand to ${S.aidAgency(c)} for ${money(S.aidCost(c))}. No reward, no trust loss.">🤝 ${S.aidAgency(c)}</button>` : ''}
-      </div>`);
+      <div class="slots">${slots}</div>
+      ${rows ? `<div class="picker ro">${rows}</div>` : status}
+      ${assigned.length ? `<div class="chance"><span class="pct" style="color:${pcol}">${pct}%</span><div class="bar"><i style="width:${pct}%;background:${pcol}"></i></div></div>` : ''}`);
   }
 
   function _fixPick() { const p = $('picker'); if (p && U._keep) p.scrollTop = U._keep; }
@@ -387,8 +269,8 @@
   }
 
   const HINTS = [
-    '📞 A 911 call is holding. Click it in the INCIDENTS list or on the map.',
-    'Tick units in the list (NEEDED marks the ones this call needs), then press SEND. AUTO (R) picks for you.',
+    '📞 A 911 call came in. Click it in the INCIDENTS list or on the map to watch CAD handle it.',
+    'CAD dispatches units automatically. The card shows who is responding and the odds. Your job: build the department in HQ (H).',
     'Units acknowledge 10-4 and respond. On 10-97 arrival they report whether the suspect is on scene, running, or GOA. Watch the radio.',
     'Nice work, deputy. Spend your budget in HQ (H): hire deputies, train specialists, expand beyond Davis.',
   ];
@@ -397,7 +279,9 @@
     const st = S.st, el = $('hint');
     let show = null;
     if (st.tut === 0 && st.calls.some((c) => c.state === 'pending')) show = HINTS[0];
+    else if (st.tut === 1 && U.selCall) { show = HINTS[1]; if (!hintT) hintT = performance.now(); if (performance.now() - hintT > 9000) { st.tut = 2; hintT = 0; } }
     else if (st.tut === 1) show = HINTS[1];
+    if (st.tut < 3 && st.stats.handled >= 3) { st.tut = 3; hintT = performance.now(); }
     else if (st.tut === 2) { show = HINTS[2]; if (st.stats.handled + st.stats.failed > 0) { st.tut = 3; hintT = performance.now(); } }
     else if (st.tut === 3) { show = HINTS[3]; if (performance.now() - hintT > 14000) st.tut = 4; }
     if (show) { el.textContent = show; el.classList.remove('hidden'); } else el.classList.add('hidden');
@@ -443,7 +327,7 @@
   function refreshHQMoney() { const m = document.querySelector('#mbox .mny'); if (m) m.textContent = money(S.st.money); }
   function renderHQ() {
     const st = S.st;
-    const tabs = [['sgt', 'FIELD SERGEANTS'], ['jur', 'JURISDICTIONS'], ['patrol', 'PATROL ENFORCEMENT'], ['fleet', 'FLEET & TRAINING'], ['equip', 'EQUIPMENT & QUALS'], ['dept', 'DEPARTMENT'], ['cad', 'CAD AUTOMATION'], ['pres', 'CHALLENGE COINS'], ['rec', 'RECORDS']];
+    const tabs = [['sgt', 'FIELD SERGEANTS'], ['jur', 'JURISDICTIONS'], ['patrol', 'PATROL ENFORCEMENT'], ['fleet', 'FLEET & TRAINING'], ['equip', 'EQUIPMENT & QUALS'], ['dept', 'DEPARTMENT'], ['pres', 'CHALLENGE COINS'], ['rec', 'RECORDS']];
     let body = '';
     const R = S.RANKS;
     if (U.hqTab === 'jur') {
@@ -473,7 +357,7 @@
       const sid = U.hqStation;
       const n = S.stationCount(sid);
       body = `<div class="stsel">${owned.map((s) => `<b data-act="hqStation" data-id="${s.id}" class="${s.id === sid ? 'on' : ''}">${s.name} · ${S.stationCount(s.id)}</b>`).join('')}</div>`;
-      body += `<div class="row2"><span>Station capacity <b style="color:var(--text)">${n}/${S.STATION_CAP}</b></span><span>Specialists are <b style="color:var(--gold)">trained from existing deputies</b>: promoting uses up an available unit of the source class at this station.</span></div><div class="grid">`;
+      body += `<div class="row2"><span>Each unit type has its own limit at every station. Specialists are <b style="color:var(--gold)">trained from patrol deputies</b>, which frees a patrol slot. Aero, SEB and bomb techs are county-wide teams.</span></div><div class="grid">`;
       for (const key of S.UNIT_ORDER) {
         const t = TYPES[key];
         const cost = S.unitCost(key, sid);
@@ -481,19 +365,21 @@
         const caps = t.caps.map((c) => capChip(c)).join(' ');
         const have = st.units.filter((u) => u.type === key).length;
         if (!t.from) {
-          const ok = rankOk && st.money >= cost && n < S.STATION_CAP;
+          const tf = S.typeFull(sid, key);
+          const ok = rankOk && st.money >= cost && !tf;
           body += `<div class="card"><h3><span>${t.name}</span><span class="chips">${caps}</span></h3><div class="d">${t.desc}<br><span style="color:var(--dim2)">${t.vehicle}</span></div>
-            <div class="meta"><span>Upkeep ${money(t.upkeep)}/hr · Speed ${t.speed}</span><span>Fleet: ${have}</span></div>
-            <button class="buy" data-act="buyUnit" data-id="${key}" ${ok ? '' : 'disabled'}>HIRE DEPUTY ${money(cost)}${n >= S.STATION_CAP ? ' · STATION FULL' : ''}</button></div>`;
+            <div class="meta"><span>Upkeep ${money(t.upkeep)}/hr · Speed ${t.speed}</span><span>Here: <b style="color:${tf ? 'var(--p1)' : 'var(--text)'}">${S.typeCount(sid, key)}/${S.typeCap(key)}</b></span></div>
+            <button class="buy" data-act="buyUnit" data-id="${key}" ${ok ? '' : 'disabled'}>${tf ? 'PATROL FULL HERE · TRAIN SPECIALISTS' : 'HIRE DEPUTY ' + money(cost)}</button></div>`;
         } else {
           const cands = S.promoteCandidates(key, sid);
           const full = S.teamFull(key), tm = t.team ? S.TEAMS[t.team] : null;
-          const ok = rankOk && st.money >= cost && cands.length && !full;
+          const tfull = S.typeFull(sid, key);
+          const ok = rankOk && st.money >= cost && cands.length && !full && !tfull;
           const fromName = TYPES[t.from].name;
           body += `<div class="card ${rankOk ? '' : 'locked'}"><h3><span>${t.name}</span><span class="chips">${caps}</span></h3><div class="d">${t.desc}<br><span style="color:var(--dim2)">${t.vehicle}</span></div>
-            <div class="meta"><span>Upkeep ${money(t.upkeep)}/hr · Speed ${t.speed}</span><span>${tm ? `<b style="color:${full ? 'var(--p1)' : 'var(--gold)'}">County team ${S.teamCount(t.team)}/${tm.max}</b>` : `Fleet: ${have}`}</span></div>
+            <div class="meta"><span>Upkeep ${money(t.upkeep)}/hr · Speed ${t.speed}</span><span>${tm ? `<b style="color:${full ? 'var(--p1)' : 'var(--gold)'}">County team ${S.teamCount(t.team)}/${tm.max}</b>` : `Here: <b style="color:${tfull ? 'var(--p1)' : 'var(--text)'}">${S.typeCount(sid, key)}/${S.typeCap(key)}</b>`}</span></div>
             <div class="meta"><span>Trained from: <b style="color:var(--text)">${fromName}</b></span><span style="color:${cands.length ? 'var(--green)' : 'var(--p1)'}">${cands.length} ready here</span></div>
-            <button class="buy" data-act="promote" data-id="${key}" ${ok ? '' : 'disabled'}>${full ? `${tm.name.toUpperCase()} FULL (${tm.max})` : rankOk ? `TRAIN ${fromName.toUpperCase()} → ${t.name.toUpperCase()} ${money(cost)}${tm && !TYPES[t.from].team ? ' · FREES A SLOT' : ''}` : 'Requires ' + R[t.rank].name}</button></div>`;
+            <button class="buy" data-act="promote" data-id="${key}" ${ok ? '' : 'disabled'}>${full ? `${tm.name.toUpperCase()} FULL (${tm.max})` : tfull ? `${t.name.toUpperCase()} FULL HERE (${S.typeCap(key)})` : rankOk ? `TRAIN ${fromName.toUpperCase()} → ${t.name.toUpperCase()} ${money(cost)}${tm && !TYPES[t.from].team ? ' · FREES A SLOT' : ''}` : 'Requires ' + R[t.rank].name}</button></div>`;
         }
       }
       body += '</div><h4 style="color:var(--dim);letter-spacing:1.4px;font-size:10px;margin:16px 0 6px">UNITS AT THIS STATION</h4><table class="rec">';
@@ -526,18 +412,6 @@
         const ok = !done && st.rank >= up.rank[lvl] && st.money >= up.costs[lvl];
         body += `<div class="card ${done ? 'owned' : ''}"><h3><span>${up.name}</span><span class="pips">${up.costs.map((_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</span></h3><div class="d">${up.desc}</div>
           ${done ? '<div class="meta"><span style="color:var(--green)">MAXED</span></div>' : `<button class="buy" data-act="upgrade" data-id="${up.id}" ${ok ? '' : 'disabled'}>${st.rank >= up.rank[lvl] ? `LEVEL ${lvl + 1} · ${money(up.costs[lvl])}` : 'Requires ' + R[up.rank[lvl]].name}</button>`}</div>`;
-      }
-      body += '</div>';
-    } else if (U.hqTab === 'cad') {
-      body = `<div class="row2"><span>Automated dispatch assigns the closest qualified units after a short delay, so you can focus on the hard calls.</span>
-        ${st.auto.level ? `<button class="btn" style="flex:none" data-act="autoToggle">${st.auto.on ? 'TURN OFF' : 'TURN ON'}</button>` : ''}</div><div class="grid">`;
-      for (let i = 1; i < S.AUTOCAD.length; i++) {
-        const a = S.AUTOCAD[i];
-        const own = st.auto.level >= i, next = st.auto.level + 1 === i;
-        const ok = next && st.rank >= a.rank && st.money >= a.cost;
-        body += `<div class="card ${own ? 'owned' : !next ? 'locked' : ''}"><h3><span>${a.name}</span>${own ? '<span style="color:var(--green)">INSTALLED</span>' : ''}</h3><div class="d">${a.desc}</div>
-          <div class="meta"><span>Reaction delay ${a.delay}s</span></div>
-          ${own ? '' : `<button class="buy" data-act="auto" ${ok ? '' : 'disabled'}>${st.rank >= a.rank ? 'INSTALL ' + money(a.cost) : 'Requires ' + R[a.rank].name}</button>`}</div>`;
       }
       body += '</div>';
     } else if (U.hqTab === 'pres') {
@@ -678,16 +552,16 @@
 
   U.helpHtml = function () {
     return `<div class="mbody help">
-      <h4>YOUR JOB</h4><p>You are the dispatcher at the LSSD Sheriff's Communications Center. 911 calls appear in <b>INCIDENTS</b> and on the map. Send the right units before the caller's hold timer runs out. Keep <b>Public Trust</b> above zero. If it hits zero, you're relieved of duty.</p>
-      <h4>DISPATCHING</h4><p>Select a call. Its card lists every unit you can send, with its ETA. Units the call needs are marked <b>NEEDED</b>, and the bar shows your chance of success. Tick the units you want (or click them on the map or roster), then press <b>DISPATCH</b> (<kbd>D</kbd>). <b>AUTO-PICK</b> (<kbd>R</kbd>) chooses the best nearby units for you. Each call lists its <b>required</b> units and <b>optional support</b>. Missing or substitute units lower the success estimate. Higher-priority calls can pull units that are still en route to lower-priority ones.</p>
-      <h4>SUSPECTS</h4><p>When deputies arrive they report the suspect: <b style="color:var(--green)">on scene</b>, <b style="color:var(--p2)">running</b> (send a K-9 or Aero) or <b style="color:var(--purple)">GOA</b> (send a Detective to investigate). Deputies will radio for what they need, so watch for amber requests.</p>
-      <h4>PATROL</h4><p>Units that aren't on a call patrol their area. They make traffic stops, write tickets, make arrests and serve warrants, all of which earn money. They stay available, so dispatching them just ends the stop. Arrests tie the unit up for a <b>10-15</b> transport to the station. Upgrade patrol in <b>HQ › Patrol Enforcement</b>.</p>
-      <h4>SHARING UNITS</h4><p>Every unit can answer calls anywhere in your jurisdiction. If West LS has no detective, send the one from South LS. Units from another area are marked <i>from …</i> in the pick list. When deputies on scene request a K-9, air unit or detective, they wait for it while it's en route.</p>
+      <h4>YOUR JOB</h4><p>You are the dispatcher at the LSSD Sheriff's Communications Center. 911 calls appear in <b>INCIDENTS</b> and on the map. CAD dispatches units automatically; your job is to run the department so it has the right units in the right places. Keep <b>Public Trust</b> above zero. If it hits zero, you're relieved of duty.</p>
+      <h4>DISPATCHING</h4><p>Dispatch is automatic. The CAD sends the closest qualified units to every call, picks specialists, answers backup requests and pulls units off lower-priority calls for emergencies. Click a call to see who is responding and the chance of success. If calls keep failing or waiting, you need more units, better upgrades or more stations.</p>
+      <h4>SUSPECTS</h4><p>When deputies arrive they report the suspect: <b style="color:var(--green)">on scene</b>, <b style="color:var(--p2)">running</b> (a K-9 or Aero helps) or <b style="color:var(--purple)">GOA</b> (a Detective investigates). Deputies radio for what they need and CAD sends it if you have it.</p>
+      <h4>PATROL</h4><p>Units that aren't on a call patrol their area. They make traffic stops, write tickets, make arrests and serve warrants, all of which earn money. They stay available, so a call just ends the stop. Arrests tie the unit up for a <b>10-15</b> transport to the station. Upgrade patrol in <b>HQ › Patrol Enforcement</b>.</p>
+      <h4>SHARING UNITS</h4><p>Every unit can answer calls anywhere in your jurisdiction. If West LS has no detective, CAD sends the one from South LS. When deputies on scene request a K-9, air unit or detective, they wait for it while it's en route.</p>
       <h4>PARTNERS &amp; FATIGUE</h4><p>Give patrol cars a <b>second deputy</b> (HQ › Fleet). Two-deputy units do better on calls, arrests and warrants, get hurt less and tire more slowly, but cost 1.6× the payroll. Priority 1 and 2 calls are answered Code (lights &amp; siren: faster, small collision risk), routine calls normally. Tired deputies (the fatigue bar next to each unit) take a <b>10-7</b> break at their station.</p>
-      <h4>GROWING THE DEPARTMENT</h4><p>Open <b>HQ</b> (<kbd>H</kbd>). Hire patrol deputies, then <b>train them into specialists</b>: Traffic, K-9, MET, Detectives, Aero, SPT, SAR and SEB. Arson/Explosives techs come from SEB. SEB stays on standby for tactical calls only. Buy equipment and qualifications for each class, sign contracts to expand from Davis across the county to Paleto Bay, and install <b>CAD Auto-Dispatch</b> to automate the routine work.</p>
+      <h4>GROWING THE DEPARTMENT</h4><p>Open <b>HQ</b> (<kbd>H</kbd>). Hire patrol deputies, then <b>train them into specialists</b>: Traffic, K-9, MET, Detectives, Aero, SPT, SAR and SEB. Arson/Explosives techs come from SEB. SEB stays on standby for tactical calls only. Buy equipment and qualifications for each class and sign contracts to expand from Davis across the county to Paleto Bay.</p>
       <h4>PRESTIGE</h4><p>Each area you open gets its own <b>Field Sergeant</b>, chosen by you. At <b>${S.RANKS[S.PRESTIGE_RANK].name}</b> you can retire the watch for <b>Challenge Coins</b>, which buy permanent perks.</p>
       <h4>RADIO</h4><p>The radio shows every transmission and a live board of committed units. Deputies use 10-codes: <b>10-4</b> acknowledged, <b>10-97</b> on scene, <b>10-15</b> prisoner in custody, <b>10-98</b> finished, <b>10-19</b> returning, <b>10-8</b> in service, <b>10-7</b> out of service. Listen for <b style="color:var(--p1)">997</b> (urgent backup), <b style="color:var(--p1)">998</b> (deputy in a shootout) and <b style="color:var(--p1)">999</b> (all units respond). Press <kbd>C</kbd> for the full code list.</p>
-      <h4>KEYS</h4><p><kbd>Space</kbd> pause · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> speed · <kbd>Tab</kbd> next call · <kbd>R</kbd> recommend · <kbd>D</kbd>/<kbd>Enter</kbd> dispatch · <kbd>Esc</kbd> deselect/menu · <kbd>H</kbd> HQ · <kbd>C</kbd> codes · <kbd>A</kbd> CAD auto · <kbd>F</kbd> fit map · mouse wheel zoom, drag to pan</p>
+      <h4>KEYS</h4><p><kbd>Space</kbd> pause · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> speed · <kbd>Tab</kbd> next call · <kbd>Esc</kbd> deselect/menu · <kbd>H</kbd> HQ · <kbd>C</kbd> codes · <kbd>F</kbd> fit map · mouse wheel zoom, drag to pan</p>
     </div>`;
   };
   U.openHelp = function () { U.openModal('help', head('HOW TO PLAY') + U.helpHtml()); };
@@ -751,9 +625,6 @@
     let hq = false;
     switch (act) {
       case 'close': U.clearSel(); break;
-      case 'rec': U.recommend(); break;
-      case 'aid': if (U.selCall && S.requestAid(U.selCall)) { U.selUnits.clear(); U.toast('MUTUAL AID', 'Another agency is taking the call.', 'good'); } break;
-      case 'disp': U.dispatchSel(); break;
       case 'mclose': U.closeModal(); break;
       case 'hqTab': U.hqTab = id; hq = true; break;
       case 'hqStation': U.hqStation = id; hq = true; break;
@@ -767,8 +638,6 @@
       case 'unpartner': S.removePartner(+id); hq = true; break;
       case 'classUp': S.buyClassUp(U.equipType, id); hq = true; break;
       case 'upgrade': S.buyUpgrade(id); hq = true; break;
-      case 'auto': S.buyAuto(); hq = true; break;
-      case 'autoToggle': st.auto.on = !st.auto.on; hq = true; break;
       case 'req': if (S.requisition(id)) { S.audio.play('buy'); U.toast('REQUISITION APPROVED', S.REQUISITIONS.find((r) => r.id === id).name, 'good'); } hq = true; break;
       case 'perk': if (S.buyPerk(id)) S.audio.play('buy'); if (U.modal === 'perks') U.openPerks(); else hq = true; break;
       case 'prestige': {
@@ -822,7 +691,6 @@
     $('sgtChip').onclick = () => U.openHQ('sgt');
     $('codesBtn').onclick = () => U.openCodes();
     $('menuBtn').onclick = () => U.openMenu();
-    $('autoBtn').onclick = () => { if (S.st.auto.level) { S.st.auto.on = !S.st.auto.on; U.render(true); } else U.openHQ('cad'); };
     $('soundBtn').onclick = () => { S.audio.enabled = !S.audio.enabled; $('soundBtn').textContent = S.audio.enabled ? '🔊' : '🔇'; };
     $('fitBtn').onclick = () => S.map.fitOwned();
     $('zinBtn').onclick = () => S.map.focus(S.map.cam.x, S.map.cam.y, Math.min(7, S.map.cam.z * 1.4));
@@ -844,14 +712,11 @@
       if (k === ' ') { e.preventDefault(); if (U.speed) { U.lastSpeed = U.speed; U.speed = 0; } else U.speed = U.lastSpeed || 1; U.render(true); }
       else if (k === '1' || k === '2' || k === '3') { U.speed = +k; U.render(true); }
       else if (k === 'tab') { e.preventDefault(); U.nextCall(); }
-      else if (k === 'r') U.recommend();
-      else if (k === 'd' || k === 'enter') U.dispatchSel();
       else if (k === 'escape') { if (U.selCall) U.clearSel(); else U.openMenu(); }
       else if (k === 'h') U.openHQ();
       else if (k === 'c') U.openCodes();
       else if (k === 'g') U.openGoals();
       else if (k === 'f') S.map.fitOwned();
-      else if (k === 'a') $('autoBtn').click();
     });
   };
 })();

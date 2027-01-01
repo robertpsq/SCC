@@ -312,7 +312,7 @@
       let txt = null;
       if (hover.kind === 'call') { const c = hover.obj; txt = `${c.code} ${c.name} — ${c.loc}`; }
       else if (hover.kind === 'unit') { const u = hover.obj; txt = `${u.long} · ${S.UNIT_TYPES[u.type].name} · ${S.ui.stateName(u)}`; }
-      else if (hover.kind === 'station') { const s = hover.obj; txt = st.stations[s.id] ? `${s.name} — ${S.stationCount(s.id)}/${S.STATION_CAP} units` : `${s.name} — click to purchase`; }
+      else if (hover.kind === 'station') { const s = hover.obj; txt = st.stations[s.id] ? `${s.name} — ${S.stationCount(s.id)} units (${S.typeCount(s.id, 'patrol')}/${S.STATION_CAPS.patrol} patrol)` : `${s.name} — click to purchase`; }
       else if (hover.kind === 'zone' && !st.zones[hover.obj.id]) txt = `${hover.obj.name} — click to open contract`;
       if (txt) {
         ctx.font = '12px Segoe UI';

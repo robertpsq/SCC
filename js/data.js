@@ -36,7 +36,9 @@ SCC.STATIONS = [
   { id: 'paleto',    zone: 'paleto',   name: 'Paleto Bay Sheriff\'s Office',  code: 6, x: 605, y: 165, main: true },
   { id: 'zancudo',   zone: 'paleto',   name: 'Raton Canyon Ranger Post',      code: 10, x: 315, y: 456, cost: 26000, rank: 5 },
 ];
-SCC.STATION_CAP = 10;
+SCC.STATION_CAP = 10; // patrol deputies per station (kept for older code paths)
+// Each station has its own limit per unit type. Aero, SEB and bomb techs are county-wide teams instead.
+SCC.STATION_CAPS = { patrol: 10, motor: 3, k9: 2, met: 2, det: 3, spt: 3, sar: 2 };
 // County-wide teams: their members don't use station slots. Bomb techs are trained out of SEB and count toward it.
 SCC.TEAMS = {
   aero: { name: 'Aero Bureau', max: 2, types: ['air'] },
@@ -53,7 +55,6 @@ SCC.PERKS = [
   { id: 'calltaker',name: 'Seasoned Call-Takers',  desc: '+10% call hold time per level.', costs: [2,3,5] },
   { id: 'pipeline', name: 'Academy Pipeline',      desc: '-8% unit purchase cost per level.', costs: [2,4,6] },
   { id: 'goodwill', name: 'Public Goodwill',       desc: '+10 starting public trust per level.', costs: [2,4] },
-  { id: 'legacycad',name: 'Legacy CAD License',    desc: 'Start every watch with CAD Auto-Dispatch I installed.', costs: [8] },
 ];
 // Field Requisitions: spend Challenge Coins during a watch for an immediate boost
 SCC.REQUISITIONS = [
@@ -338,12 +339,6 @@ SCC.PATROL_UPS = [
   { id: 'saturation', name: 'DUI Saturation Patrols', desc: 'Night DUI enforcement. Activity at night pays +40% and finds more DUI drivers.', costs: [12000], rank: [3] },
 ];
 
-SCC.AUTOCAD = [
-  null,
-  { name: 'CAD Auto-Dispatch I', cost: 20000, rank: 2, delay: 7, desc: 'Automatically assigns the nearest units to Priority 3 (routine) calls.' },
-  { name: 'CAD Auto-Dispatch II', cost: 65000, rank: 4, delay: 5, desc: 'Also handles Priority 2 (urgent) calls, including specialist requirements.' },
-  { name: 'CAD Auto-Dispatch III', cost: 150000, rank: 6, delay: 3, desc: 'Full AI dispatch: every call, backup requests and 11-99s, with bonus units.' },
-];
 
 // Call types.
 // pr: 1 = Code 3 emergency, 2 = urgent, 3 = routine
