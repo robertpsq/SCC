@@ -50,6 +50,14 @@ SCC.PERKS = [
   { id: 'goodwill', name: 'Public Goodwill',       desc: '+10 starting public trust per level.', costs: [2,4] },
   { id: 'legacycad',name: 'Legacy CAD License',    desc: 'Start every watch with CAD Auto-Dispatch I installed.', costs: [8] },
 ];
+// Field Requisitions: spend Challenge Coins during a watch for an immediate boost
+SCC.REQUISITIONS = [
+  { id: 'funding', name: 'Emergency Funding', icon: '💵', cost: 1, desc: 'The Board releases emergency money: +$3,000, plus $1,500 per rank.' },
+  { id: 'outreach', name: 'Community Outreach Blitz', icon: '🤝', cost: 1, desc: 'Town halls and school visits across the county: +8 public trust.' },
+  { id: 'overtime', name: 'Overtime Callout', icon: '☕', cost: 2, desc: 'Fresh deputies on overtime: every unit\'s fatigue resets and anyone on a 10-7 break returns to service.' },
+  { id: 'graduates', name: 'Academy Graduates', icon: '🎓', cost: 2, desc: 'A free Patrol Cruiser joins the station with the fewest units (if it has room).' },
+  { id: 'directive', name: 'Sheriff\'s Directive', icon: '⭐', cost: 3, desc: 'All-hands order from the Sheriff: +8% success on every call for the next 3 in-game hours.' },
+];
 SCC.PRESTIGE_RANK = 5; // rank index needed to retire
 
 SCC.WATER = [ { name: 'Alamo Sea', x: 570, y: 590, rx: 100, ry: 48 } ];

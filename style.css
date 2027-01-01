@@ -346,3 +346,8 @@ kbd { background: #1a2636; border: 1px solid var(--line2); border-bottom-width: 
 .tcredit { position: absolute; bottom: 34px; left: 0; right: 0; text-align: center; font-size: 12px; letter-spacing: 2px; color: var(--dim); text-transform: uppercase; }
 .tcredit b { color: var(--gold); letter-spacing: 3px; }
 #detail { overflow-x: hidden; }
+.sech { color: var(--dim); letter-spacing: 1.4px; font-size: 10px; margin: 16px 0 8px; }
+.reqgrid .card.req { display: grid; grid-template-columns: 38px 1fr; gap: 10px; align-items: start; }
+.reqgrid .aic { font-size: 22px; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: rgba(242,193,78,.12); border: 1px solid rgba(242,193,78,.35); }
+.reqgrid h3 { display: flex; justify-content: space-between; gap: 8px; }
+#coinBtn { color: var(--gold); }

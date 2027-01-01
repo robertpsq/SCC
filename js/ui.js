@@ -128,6 +128,7 @@
     const st = S.st;
     $('dayLbl').textContent = 'DAY ' + st.day + (S.isNight() ? ' · NIGHT' : '');
     $('clock').textContent = S.fmtClock(st.clock);
+    { const ct = '🪙 ' + S.meta.coins + (st.buffs && st.buffs.directive > 0 ? ' ⭐' : ''); const ce = $('coinBtn'); if (ce && ce.textContent !== ct) ce.textContent = ct; }
     const wx = S.wx(); const lv = S.trafficLevel(); const wt = `${wx.icon} ${wx.name.toUpperCase()}` + (lv > 0.35 ? ' · 🚗 RUSH HOUR' : ''); const we = $('wxLbl'); if (we && we.textContent !== wt) { we.textContent = wt; we.title = wx.desc; }
     $('money').textContent = money(st.money);
     $('money').style.color = st.money < 0 ? 'var(--p1)' : '';
@@ -291,6 +292,8 @@
       else if (caps.some((k) => c.bonus.includes(k))) { const k = caps.find((q) => c.bonus.includes(q)); role = `+${S.CAPS[k].short} support`; rc = S.CAPS[k].color; }
       else if (delta > 0.04) { role = 'Substitute'; rc = 'var(--dim)'; }
       if (un.partner && !standby) role += ' · 2-deputy car';
+      const home = S.STMAP[un.st] && S.STMAP[un.st].zone;
+      if (home && c.zone && home !== c.zone) role += ` · from ${S.ZMAP[home].name.replace('Blaine County — ', '').replace(' Los Santos', ' LS')}`;
       rows.push({ un, isSel, standby, delta, role, rc, eta: S.eta(un, c.x, c.y) });
     }
     // Order is fixed when the card opens, so rows don't jump under the cursor when units are ticked.
@@ -301,7 +304,7 @@
     }
     const ord = U._ord.ids;
     rows.sort((a, b) => ord.indexOf(a.un.id) - ord.indexOf(b.un.id));
-    const picker = rows.slice(0, 16).map((r) => {
+    const picker = rows.slice(0, 24).map((r) => {
       const t = TYPES[r.un.type];
       const d = Math.round(r.delta * 100);
       return `<div class="pick ${r.isSel ? 'on' : ''} ${r.standby ? 'dis' : ''}" data-pick="${r.un.id}">
@@ -558,13 +561,23 @@
 
   function presBody(inGame) {
     const m = S.meta;
-    let h = `<div class="row2"><span class="coins">🪙 ${m.coins} Challenge Coins</span><span>Earned by retiring a watch. Perks are permanent and apply to every new watch. Each retirement also makes the county ~8% busier.</span></div>`;
+    let h = `<div class="row2"><span class="coins">🪙 ${m.coins} Challenge Coins</span><span>Earned by retiring a watch, daily challenges, weekly contracts and commendations. Spend them on requisitions for this watch or on permanent perks. Each retirement makes the county ~8% busier.</span></div>`;
     if (inGame) {
       const st = S.st;
       const can = S.canPrestige();
       h += `<div class="card" style="margin-bottom:14px"><h3><span>Retire This Watch</span><span class="coins">+${S.coinsForRun()} 🪙</span></h3>
         <div class="d">Hand the console to the next shift. Everything resets — money, units, jurisdictions, rank — but you keep Challenge Coins and perks. Coins scale with XP, jurisdictions, stations and days survived.</div>
         <button class="buy" data-act="prestige" ${can ? '' : 'disabled'}>${can ? 'RETIRE & COLLECT COINS' : 'Requires ' + S.RANKS[S.PRESTIGE_RANK].name + ' (currently ' + S.RANKS[st.rank].name + ')'}</button></div>`;
+    }
+    if (inGame) {
+      const dir = S.st.buffs && S.st.buffs.directive > 0;
+      h += `<h4 class="sech">FIELD REQUISITIONS · spend coins now for this watch</h4><div class="grid reqgrid">`;
+      for (const r of S.REQUISITIONS) {
+        const active = r.id === 'directive' && dir;
+        h += `<div class="card req ${active ? 'owned' : ''}"><div class="aic">${r.icon}</div><div><h3 style="margin:0"><span>${r.name}</span><span class="coins">${r.cost} 🪙</span></h3><div class="d">${r.desc}</div>
+          ${active ? `<div class="meta"><span style="color:var(--green)">ACTIVE · ${Math.ceil(S.st.buffs.directive / 60)}h left</span></div>` : `<button class="buy" data-act="req" data-id="${r.id}" ${S.canRequisition(r.id) ? '' : 'disabled'}>USE · ${r.cost} 🪙</button>`}</div></div>`;
+      }
+      h += `</div><h4 class="sech">PERMANENT PERKS · apply to every watch (start-of-watch bonuses also pay out now)</h4>`;
     }
     h += '<div class="grid">';
     for (const p of S.PERKS) {
@@ -654,6 +667,7 @@
       <h4>DISPATCHING</h4><p>Select a call. Its card lists every unit you can send, with its ETA, its role on this call and <b>how many % it adds</b> to your chance of success. Tick the units you want (or click them on the map or roster), then press <b>DISPATCH</b> (<kbd>D</kbd>). <b>AUTO-PICK</b> (<kbd>R</kbd>) chooses the best nearby units for you. Each call lists its <b>required</b> units and <b>optional support</b>. Missing or substitute units lower the success estimate. Higher-priority calls can pull units that are still en route to lower-priority ones.</p>
       <h4>SUSPECTS</h4><p>When deputies arrive they report the suspect: <b style="color:var(--green)">on scene</b>, <b style="color:var(--p2)">running</b> (send a K-9 or Aero) or <b style="color:var(--purple)">GOA</b> (send a Detective to investigate). Deputies will radio for what they need, so watch for amber requests.</p>
       <h4>PATROL</h4><p>Units that aren't on a call patrol their area. They make traffic stops, write tickets, make arrests and serve warrants, all of which earn money. They stay available, so dispatching them just ends the stop. Arrests tie the unit up for a <b>10-15</b> transport to the station. Upgrade patrol in <b>HQ › Patrol Enforcement</b>.</p>
+      <h4>SHARING UNITS</h4><p>Every unit can answer calls anywhere in your jurisdiction. If West LS has no detective, send the one from South LS. Units from another area are marked <i>from …</i> in the pick list. When deputies on scene request a K-9, air unit or detective, they wait for it while it's en route.</p>
       <h4>PARTNERS &amp; FATIGUE</h4><p>Give patrol cars a <b>second deputy</b> (HQ › Fleet). Two-deputy units do better on calls, arrests and warrants, get hurt less and tire more slowly, but cost 1.6× the payroll. Priority 1 and 2 calls are answered Code (lights &amp; siren: faster, small collision risk), routine calls normally. Tired deputies (the fatigue bar next to each unit) take a <b>10-7</b> break at their station.</p>
       <h4>GROWING THE DEPARTMENT</h4><p>Open <b>HQ</b> (<kbd>H</kbd>). Hire patrol deputies, then <b>train them into specialists</b>: Traffic, K-9, MET, Detectives, Aero, SPT, SAR and SEB. Arson/Explosives techs come from SEB. SEB stays on standby for tactical calls only. Buy equipment and qualifications for each class, sign contracts to expand from Davis across the county to Paleto Bay, and install <b>CAD Auto-Dispatch</b> to automate the routine work.</p>
       <h4>PRESTIGE</h4><p>Each area you open gets its own <b>Field Sergeant</b>, chosen by you. At <b>${S.RANKS[S.PRESTIGE_RANK].name}</b> you can retire the watch for <b>Challenge Coins</b>, which buy permanent perks.</p>
@@ -740,6 +754,7 @@
       case 'upgrade': S.buyUpgrade(id); hq = true; break;
       case 'auto': S.buyAuto(); hq = true; break;
       case 'autoToggle': st.auto.on = !st.auto.on; hq = true; break;
+      case 'req': if (S.requisition(id)) { S.audio.play('buy'); U.toast('REQUISITION APPROVED', S.REQUISITIONS.find((r) => r.id === id).name, 'good'); } hq = true; break;
       case 'perk': if (S.buyPerk(id)) S.audio.play('buy'); if (U.modal === 'perks') U.openPerks(); else hq = true; break;
       case 'prestige': {
         const coins = S.prestige(false);
@@ -788,6 +803,7 @@
     $('ufilter').addEventListener('click', (e) => { const b = e.target.closest('b'); if (!b) return; U.ufilter = b.dataset.f; document.querySelectorAll('#ufilter b').forEach((x) => x.classList.toggle('on', x === b)); U.render(true); });
     $('hqBtn').onclick = () => U.openHQ();
     $('goalsBtn').onclick = () => U.openGoals();
+    $('coinBtn').onclick = () => U.openHQ('pres');
     $('sgtChip').onclick = () => U.openHQ('sgt');
     $('codesBtn').onclick = () => U.openCodes();
     $('menuBtn').onclick = () => U.openMenu();

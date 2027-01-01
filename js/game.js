@@ -69,7 +69,7 @@
       upgrades: {}, cup: {}, sgts: {}, auto: { level: S.perk('legacycad') ? 1 : 0, on: true },
       stats: { handled: 0, failed: 0, expired: 0, earned: 0, streak: 0, bestStreak: 0, stops: 0, arrests: 0, warrants: 0, patrolIncome: 0 }, patrolOn: true,
       day0: null, log: [], spawnT: 4, majorT: rnd(900, 1400), eventT: rnd(400, 700),
-      wx: { id: 'clear', t: 240 },
+      wx: { id: 'clear', t: 240 }, buffs: { directive: 0 },
       tut: 0, over: false, hourAcc: 0, lastIncome: 0, lastPayroll: 0,
     };
   };
@@ -554,6 +554,7 @@
     const tf = S.teamFx(units);
     const T = CALLMAP[call.t];
     susAdj += tf.succ;
+    if (S.st.buffs && S.st.buffs.directive > 0) susAdj += 0.08;
     if (pool.some((p) => S.UNIT_TYPES[p.u.type].supervisor)) susAdj += 0.05; // supervisor on scene
     const sgs = new Set([S.sgtOf(call.zone)].concat(units.map((u) => S.sgtAt(u.st))).filter(Boolean));
     for (const sgF of sgs) {
@@ -618,7 +619,8 @@
       for (const b of call.bonus) {
         if (have.some((u) => TYPES[u.type].caps.includes(b))) continue;
         const r = nearest((u) => TYPES[u.type].caps.includes(b));
-        if (r && r.eta < (opts.bonusEta || 35)) { chosen.push(r.u); taken.add(r.u.id); }
+        const lim = (opts.bonusEta || 35) * (b === 'det' ? 2.5 : 1); // detectives are worth a longer drive
+        if (r && r.eta < lim) { chosen.push(r.u); taken.add(r.u.id); }
       }
     }
     return chosen;
@@ -848,6 +850,7 @@
     if (Math.floor(st.clock / 1440) > prevDay) dayEnd();
 
     weatherTick(dt);
+    if (st.buffs.directive > 0) { st.buffs.directive -= dt; if (st.buffs.directive <= 0) { st.buffs.directive = 0; S.log('SCC', 'Sheriff\'s Directive has ended. Back to normal operations.', 'sys'); } }
     // ambient radio traffic
     st.chatT = (st.chatT === undefined ? rnd(30, 60) : st.chatT) - dt;
     if (st.chatT <= 0) { st.chatT = rnd(35, 90); chatter(); }
@@ -929,6 +932,9 @@
         }
       }
       if (c.state === 'backup') {
+        // a requested unit is on its way (maybe from another area): the scene holds on until it arrives
+        const coming = us.filter((u) => u.state === 'enroute' && (c.wait !== 'assist' || c.want.some((w) => TYPES[u.type].caps.includes(w))));
+        if (coming.length) c.hold = Math.max(c.hold, Math.min(c.holdMax, 5 + Math.min(...coming.map((u) => S.eta(u, c.x, c.y)))));
         c.hold -= dt;
         let done;
         if (c.wait === 'assist') done = onscene.some((u) => c.want.some((w) => TYPES[u.type].caps.includes(w))) && all;
@@ -1265,6 +1271,42 @@
     S.meta.coins -= p.costs[lvl];
     S.meta.perks[id] = lvl + 1;
     S.saveMeta();
+    // start-of-watch perks also pay out right away in the running watch
+    const st = S.st;
+    if (st && !st.over) {
+      if (id === 'seed') st.money += 5000;
+      if (id === 'goodwill') st.trust = Math.min(100, st.trust + 10);
+      if (id === 'legacy') { const s = roomyStation(); if (s) S.addUnit('patrol', s, true); }
+      if (id === 'legacycad' && st.auto.level < 1) { st.auto.level = 1; st.auto.on = true; }
+    }
+    return true;
+  };
+  function roomyStation() {
+    const st = S.st;
+    const list = Object.keys(st.stations).filter((s) => STMAP[s] && S.stationUnits(s).length < S.STATION_CAP);
+    list.sort((a, b) => S.stationUnits(a).length - S.stationUnits(b).length);
+    return list[0] || null;
+  }
+  S.canRequisition = function (id) {
+    const r = S.REQUISITIONS.find((x) => x.id === id), st = S.st;
+    if (!r || !st || st.over || S.meta.coins < r.cost) return false;
+    if (id === 'graduates' && !roomyStation()) return false;
+    if (id === 'directive' && st.buffs.directive > 0) return false;
+    return true;
+  };
+  S.requisition = function (id) {
+    if (!S.canRequisition(id)) return false;
+    const st = S.st, r = S.REQUISITIONS.find((x) => x.id === id);
+    S.meta.coins -= r.cost; S.saveMeta();
+    if (id === 'funding') { const amt = 3000 + 1500 * st.rank; st.money += amt; S.log('SCC', `Emergency funding approved by the Board: +$${amt.toLocaleString()}.`, 'good'); }
+    if (id === 'outreach') { st.trust = Math.min(100, st.trust + 8); S.log('SCC', 'Community outreach blitz across the county. Public trust up.', 'good'); }
+    if (id === 'overtime') {
+      for (const u of st.units) { u.fat = 0; if (u.state === 'break') { u.state = 'returning'; u.route = null; } }
+      S.log('SCC', 'Overtime callout approved. Fresh deputies on every shift, all units 10-8.', 'good');
+    }
+    if (id === 'graduates') { const s = roomyStation(); const u = S.addUnit('patrol', s, true); S.log(u.cs, `Academy graduate reporting for duty at ${STMAP[s].name}. 10-8.`, 'good'); }
+    if (id === 'directive') { st.buffs.directive = 180; S.log('SCC', 'SHERIFF\'S DIRECTIVE: all hands, maximum effort for the next three hours.', 'good'); }
+    S.emit('buy');
     return true;
   };
 
