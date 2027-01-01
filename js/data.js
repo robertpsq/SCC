@@ -284,10 +284,10 @@ SCC.CLASS_UP = {
 
 // Field Sergeants — one per area. Perks apply to units based in that area. Locked in until you retire the watch.
 SCC.SERGEANTS = [
-  { id: 'roberts', name: 'Sgt. Samuel Roberts', title: 'Patrol Division Veteran', init: 'SR', color: '#3ee08f',
-    bio: 'Twenty years working Davis and Strawberry. Knows every alley, shortcut and corner store by heart.',
-    perks: ['Patrol units +10% speed', 'Patrol +3% success on every call', '+10% hourly county budget (department-wide)'],
-    fx: { patrol: { spd: 0.10, succ: 0.03 } }, budget: 0.10 },
+  { id: 'roberts', name: 'Sgt. Samuel Roberts', title: 'SPT Coordinator — Patrol Division', init: 'SR', color: '#3ee08f',
+    bio: 'Runs the Special Problems Team out of Patrol Division. Twenty years working Davis and Strawberry: he picks the deputies, plans the gang sweeps and knows every alley and shortcut by heart.',
+    perks: ['SPT +6% success and +12% speed', 'SPT +5% vs running suspects, -20% injury risk', 'SPT training 25% cheaper', 'Patrol units +8% speed, +3% success on every call', '+10% hourly county budget (department-wide)'],
+    fx: { spt: { succ: 0.06, spd: 0.12, run: 0.05, safe: 0.2 }, patrol: { spd: 0.08, succ: 0.03 } }, train: { spt: 0.25 }, budget: 0.10 },
   { id: 'callaghan', name: 'Sgt. Roger Callahan', title: 'Safe Streets Bureau — Detective Sgt.', init: 'RC', color: '#cbd5e1',
     bio: 'Runs gang investigations out of Safe Streets Bureau. Knows every set in South LS and who pulled the trigger last weekend.',
     perks: ['+8% success on gang calls (125G) and gunfire (923)', 'Detectives +10% vs GOA suspects', 'Detective training 30% cheaper'],
