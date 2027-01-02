@@ -194,12 +194,35 @@
   }
 
   const shortSt = (n) => n.replace(' Sheriff Station', '').replace(' Sheriff\'s Office', '').replace(' Substation', '').replace(' Station', '').replace(' Ranger Post', '').replace('Aero Bureau Hangar — ', '');
+  // short status for the units list
+  function stateShort(u) {
+    const c = u.call ? S.getCall(u.call) : null;
+    switch (u.state) {
+      case 'avail': return TYPES[u.type].standby ? 'STANDBY' : '10-8';
+      case 'patrol': return 'PATROL';
+      case 'returning': return '10-19';
+      case 'stop': return '10-6 STOP';
+      case 'backup': return u.bkOn ? 'BACKUP' : '▸ BACKUP';
+      case 'transport': return '10-15';
+      case 'break': return 'BREAK';
+      case 'enroute': return '▸ ' + (c ? c.code : '');
+      case 'onscene': return 'SCENE ' + (c ? c.code : '');
+      case 'oos': return '10-7 ' + mmss(u.oos);
+      case 'down': return '998';
+    }
+    return u.state;
+  }
   function unitChip(u, call) {
     const t = TYPES[u.type], f = Math.round(u.fat || 0);
-    const sups = (u.partner ? '<sup class="pb">2</sup>' : '') + (u.certs || []).map((c) => `<sup>${S.CERTS[c].short}</sup>`).join('');
+    const tags = (u.partner ? '<sup class="pb" title="Two-deputy car">×2</sup>' : '') + (u.certs || []).map((c) => `<sup title="${S.CERTS[c].name}">${S.CERTS[c].short}</sup>`).join('');
     const lead = u.ride && S.unitById(u.ride);
-    const tip = `${u.player ? 'YOU · ' + u.long + ' · ' : u.name ? u.name + (u.team ? ' (SED ' + u.team + ')' : '') + ' · ' : ''}${u.cs} · ${t.name}${(u.certs || []).map((c) => ' · ' + S.CERTS[c].name).join('')} — ${U.stateName(u)}${t.standby ? '' : ` · fatigue ${f}%`} · ${S.STMAP[u.st].name}${lead ? ` · riding in ${lead.cs}'s Bearcat` : ''}`;
-    return `<div class="unit uc ${u.player ? 'me' : ''} ${stateCls(u)} ${call && call.units.includes(u.id) ? 'sel' : ''}" data-id="${u.id}" title="${tip}"><i style="background:${S.map.TYPE_COL[u.type]}"></i>${u.cs}${sups}${t.standby ? '' : `<em style="--f:${f}%;--fc:${f >= 70 ? 'var(--p1)' : f >= 40 ? 'var(--p2)' : 'var(--green)'}"></em>`}</div>`;
+    const crew = S.deputiesOf(u);
+    const lines = u.player ? [`<b>YOU</b> · ${esc(crew[0])}`] : crew.length ? crew.map(esc) : [`<span class="ucv">${t.name}</span>`];
+    const tip = `${u.player ? 'YOU · ' : ''}${u.cs} · ${t.name}${crew.length ? ' · ' + crew.join(' & ') : ''}${u.team ? ' (SEB ' + u.team + ')' : ''}${(u.certs || []).map((c) => ' · ' + S.CERTS[c].name).join('')} — ${U.stateName(u)}${t.standby ? '' : ` · fatigue ${f}%`} · ${S.STMAP[u.st].name}${lead ? ` · riding in ${lead.cs}'s Bearcat` : ''}`;
+    return `<div class="unit uc ${u.player ? 'me' : ''} ${stateCls(u)} ${call && call.units.includes(u.id) ? 'sel' : ''}" data-id="${u.id}" title="${esc(tip)}">`
+      + `<i style="background:${S.map.TYPE_COL[u.type]}"></i><span class="ucs">${u.cs}${tags}</span><span class="ust2">${stateShort(u)}</span>`
+      + lines.map((l, i) => `<span class="ucrew">${l}${i === 0 && u.team ? ` <span class="ucv">· ${u.team}</span>` : ''}</span>`).join('')
+      + `${t.standby ? '' : `<em style="--f:${f}%;--fc:${f >= 70 ? 'var(--p1)' : f >= 40 ? 'var(--p2)' : 'var(--green)'}"></em>`}</div>`;
   }
   const UORD = ['sup', 'patrol', 'motor', 'det', 'spt', 'air', 'seb'];
   const uSort = (a, b) => ((b.player ? 1 : 0) - (a.player ? 1 : 0)) || (UORD.indexOf(a.type) - UORD.indexOf(b.type)) || a.cs.localeCompare(b.cs, 'en', { numeric: true });
@@ -248,7 +271,7 @@
     const timer = c.state === 'active' ? `On scene ${Math.round((c.scene / c.sceneMax) * 100)}%` : c.state === 'pending' || c.state === 'backup' ? `⏱ ${mmss(c.hold)}` : 'En route';
     const sus = si && c.susKnown ? ` · <b style="color:${si.col}">${si.label}</b>` : '';
     const alert = c.state === 'backup' ? (c.wait === 'assist' ? `Scene requests ${c.want.map((w) => S.CAPS[w].name).join(' or ')}` : '997 · units need backup') : '';
-    const rows = assigned.map((x) => `<div class="pick on"><span class="dot" style="background:${S.map.TYPE_COL[x.type]}"></span><span class="pcs mono">${x.cs}</span><span class="pty" title="${TYPES[x.type].name}">${x.player ? 'You' : x.name ? esc(x.name) : TYPES[x.type].name}${(x.certs || []).map((c) => ' · ' + S.CERTS[c].short).join('')}</span><span class="peta mono">${x.state === 'enroute' ? mmss(S.eta(x, c.x, c.y)) : U.stateName(x)}</span></div>`).join('');
+    const rows = assigned.map((x) => `<div class="pick on"><span class="dot" style="background:${S.map.TYPE_COL[x.type]}"></span><span class="pcs mono">${x.cs}</span><span class="pty" title="${TYPES[x.type].name}">${x.player ? 'You' : S.deputiesOf(x).length ? S.deputiesOf(x).map(esc).join(' · ') : TYPES[x.type].name}${(x.certs || []).map((c) => ' · ' + S.CERTS[c].short).join('')}</span><span class="peta mono">${x.state === 'enroute' ? mmss(S.eta(x, c.x, c.y)) : U.stateName(x)}</span></div>`).join('');
     const status = assigned.length ? '' : `<div class="cadwait">CAD is looking for free units…${S.st.units.some(S.isAvail) ? '' : ' <b>none available</b>. Hire more deputies in HQ.'}</div>`;
     setHTML(el, `
       <div class="hd"><span class="code" style="color:${S.map.PR_COL[c.pr]}">${c.code}</span><span class="nm">${c.name}</span><span class="tmr mono ${c.state === 'pending' && c.hold < 15 ? 'low' : ''}">${timer}</span><button class="x" data-act="close">✕</button></div>

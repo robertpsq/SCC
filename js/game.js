@@ -226,7 +226,8 @@
     const st = readSave(SAVE_KEY) || readSave(BAK_KEY);
     if (!st) return false;
     S.st = st;
-    for (const u of st.units) if (!u.name) S.rename(u, (u.certs && u.certs[0] && u.certs[0] !== 'bomb') ? u.certs[0] : u.type);
+    for (const u of st.units) if (!u.name) S.rename(u, crewKey(u));
+    for (const u of st.units) if (u.partner && !u.name2 && !u.player) S.namePartner(u);
     if (S.meta && S.meta.profile && !st.units.some((u) => u.player)) {
       const sid = Object.keys(st.stations).find((k) => STMAP[k] && !STMAP[k].team);
       if (sid) S.addPlayer(sid);
@@ -338,7 +339,7 @@
     air: ['air'], k9: ['k9', 'tk9'], met: ['met'], sar: ['sar'] };
   S.nameFor = function (key, except) {
     const R = S.ROSTER; if (!R || !ROSTER_FOR[key]) return null;
-    const used = new Set(S.st.units.filter((x) => x !== except).map((x) => x.name).filter(Boolean));
+    const used = new Set(S.st.units.filter((x) => x !== except).flatMap((x) => [x.name, x.name2]).filter(Boolean));
     let groups = ROSTER_FOR[key];
     if (key === 'seb' || key === 'bomb') groups = [pick(groups)]; // Red or Blue team, at random
     for (const gk of groups) {
@@ -348,6 +349,14 @@
     const all = groups.flatMap((gk) => R[gk] || []);
     return all.length ? { name: pick(all), team: null } : null;
   };
+  // the deputies in a car, for the units panel
+  S.deputiesOf = function (u) {
+    if (u.player) return [S.meta && S.meta.profile ? 'Dep. ' + S.meta.profile.name : 'You'];
+    if (TYPES[u.type].supervisor) { const g = S.sgtAt(u.st); return g ? [g.name] : []; }
+    return [u.name, u.partner ? u.name2 : null].filter(Boolean);
+  };
+  const crewKey = (u) => (u.certs && u.certs[0] && u.certs[0] !== 'bomb' ? u.certs[0] : u.type);
+  S.namePartner = function (u) { const r = S.nameFor(crewKey(u)); if (r) u.name2 = r.name; };
   S.rename = function (u, key) {
     if (!u || u.player || TYPES[u.type].supervisor) return;
     const r = S.nameFor(key || u.type, u);
@@ -1590,9 +1599,9 @@
   S.addPartner = function (uid) {
     const st = S.st, u = S.unitById(uid);
     if (!S.canPartner(u) || st.money < S.partnerCost()) return false;
-    st.money -= S.partnerCost(); u.partner = true; u.value = (u.value || 0) + S.partnerCost();
+    st.money -= S.partnerCost(); u.partner = true; u.value = (u.value || 0) + S.partnerCost(); S.namePartner(u);
     u.long = u.long.replace(/ \(2-deputy car\)$/, '') + ' (2-deputy car)';
-    S.log(u.cs, 'Second deputy assigned. Now a two-deputy unit, 10-4.', 'good');
+    S.log(u.cs, `${u.name2 || 'A second deputy'} assigned. Now a two-deputy unit, 10-4.`, 'good');
     S.emit('buy');
     return true;
   };
@@ -1600,7 +1609,7 @@
     const u = S.unitById(uid);
     if (!u || !u.partner) return false;
     u.partner = false; u.long = u.long.replace(/ \(2-deputy car\)$/, '');
-    S.log(u.cs, 'Partner reassigned. Now a one-deputy unit.', 'unit');
+    S.log(u.cs, `${u.name2 || 'Partner'} reassigned. Now a one-deputy unit.`, 'unit'); delete u.name2;
     return true;
   };
   function hourly() {
