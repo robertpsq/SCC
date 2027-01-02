@@ -775,18 +775,10 @@
     const d = S.currentDecision(), st = S.st;
     if (!d) return;
     const c = S.getCall(st.decision.cid), me = S.playerUnit();
-    const fxTxt = (fx) => {
-      const t = [];
-      if (fx.money) t.push(`${fx.money > 0 ? '+' : ''}${money(fx.money)}`);
-      if (fx.trust) t.push(`trust ${fx.trust > 0 ? '+' : ''}${fx.trust}`);
-      if (fx.morale) t.push(`morale ${fx.morale > 0 ? '+' : ''}${fx.morale}`);
-      if (fx.succ) t.push(`${fx.succ > 0 ? 'better' : 'worse'} odds on this call`);
-      return t.join(' · ');
-    };
     U.openModal('decision', `<div class="mhead dech"><h2>📻 YOUR CALL · ${esc(d.title.toUpperCase())}</h2><span class="sp"></span></div>
-      <div class="mbody"><div class="decwho">${me ? `Dep. ${esc(S.meta.profile ? S.meta.profile.name : me.cs)} (#${esc(me.cs)})` : 'Your deputy'} · on scene${c ? ` · <span style="color:${S.map.PR_COL[c.pr]}">${c.code}</span> ${c.name} · ${c.loc}` : ''}</div>
+      <div class="mbody"><div class="decwho">${me ? `Dep. ${esc(S.meta.profile ? S.meta.profile.name : me.cs)} · ${esc(me.cs)}` : 'Your deputy'} · on scene${c ? ` · <span style="color:${S.map.PR_COL[c.pr]}">${c.code}</span> ${c.name} · ${c.loc}` : ''}</div>
       <p class="dectext">${d.text}</p>
-      <div class="decch">${d.choices.map((ch, i) => `<button class="dbtn" data-act="decide" data-id="${i}"><b>${String.fromCharCode(65 + i)}</b><span>${ch.t}${ch.alt ? '<em> · risky</em>' : ''}<small>${fxTxt(ch.fx)}</small></span></button>`).join('')}</div></div>`);
+      <div class="decch">${d.choices.map((ch, i) => `<button class="dbtn" data-act="decide" data-id="${i}"><b>${String.fromCharCode(65 + i)}</b><span>${ch.t}</span></button>`).join('')}</div></div>`);
     $('mbox').querySelectorAll('.dbtn').forEach((b) => (b.onclick = () => { const r = S.decide(+b.dataset.id); if (r) U.decisionResult(r); }));
     S.audio.play('radio');
   };
