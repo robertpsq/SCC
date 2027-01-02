@@ -189,7 +189,7 @@
     for (const z in st.sgts) if (!st.zones[z] || !S.SERGEANTS.some((x) => x.id === st.sgts[z])) delete st.sgts[z];
     st.calls = (st.calls || []).filter((c) => c && CALLMAP[c.t]);
     const callIds = new Set(st.calls.map((c) => c.id));
-    const STATES = ['avail', 'patrol', 'stop', 'transport', 'break', 'enroute', 'onscene', 'returning', 'oos', 'down'];
+    const STATES = ['avail', 'patrol', 'stop', 'backup', 'transport', 'break', 'enroute', 'onscene', 'returning', 'oos', 'down'];
     st.units = (st.units || []).filter((u) => u && TYPES[u.type]);
     for (const u of st.units) if (S.CERTS[u.type]) { u.certs = [u.type]; u.type = S.CERTS[u.type].base; }
     for (const u of st.units) {
@@ -555,7 +555,7 @@
     if (!S.UNIT_TYPES[u.type].standby) return true;
     return !!(call.req.seb || call.bonus.includes('seb') || (S.hasCert(u, 'bomb') && (call.req.bomb || call.bonus.includes('bomb'))));
   };
-  S.isAvail = (u) => u.state === 'avail' || u.state === 'returning' || u.state === 'patrol' || u.state === 'stop';
+  S.isAvail = (u) => u.state === 'avail' || u.state === 'returning' || u.state === 'patrol' || u.state === 'stop' || u.state === 'backup';
   S.getCall = (id) => S.st.calls.find((c) => c.id === id);
   S.unitById = (id) => S.st.units.find((u) => u.id === id);
 
@@ -838,6 +838,7 @@
         S.log(u.cs, `10-22 the ${old.code}, diverting to the ${call.code}.`, 'warn');
       } else if (!S.isAvail(u)) continue;
       if (u.state === 'stop') { S.log(u.cs, '10-22 the stop, releasing with a warning.', 'unit'); u.act = null; }
+      if (u.state === 'backup') { S.log(u.cs, '10-22 the backup, responding to the call.', 'unit'); u.bk = null; u.bkOn = false; }
       u.state = 'enroute'; u.call = call.id; u.route = null; u.pt = null;
       call.units.push(u.id);
       names.push(u.cs);
@@ -1333,6 +1334,8 @@
           u.route = null; u.state = 'patrol'; u.pt = null;
           S.log(u.cs, '10-15 booked at the station. 10-8, back on patrol.', 'unit');
         }
+      } else if (u.state === 'backup') {
+        backupUnit(u, dt);
       } else if (u.state === 'avail' || u.state === 'patrol' || u.state === 'stop') {
         patrolUnit(u, dt);
       } else if (u.state === 'returning') {
@@ -1449,6 +1452,44 @@
     else if (kind === 'arrest') { u.act.a = pick(ARRESTS.filter((a) => a[0] !== 'narcotics' || Math.random() < 0.5 + 0.3 * S.up('narco'))); S.log(u.cs, `${u.act.a[1]}, ${place}. 10-6.`, 'unit pstop'); }
     else if (kind === 'warrant') S.log(u.cs, pick([`10-28 came back 10-29F — wanted subject on foot at ${place}. Making contact.`, `Spotted a wanted parolee near ${place}. Moving in.`]), 'unit pstop');
     else S.log(u.cs, `ALPR hit, 10-29V — stolen vehicle at ${place}. Conducting a high-risk stop.`, 'unit pstop');
+    requestBackup(u);
+  }
+  // ---- Backup on risky self-initiated stops ----
+  // High-risk stops, felony warrants and armed subjects: the deputy asks for 1 or 2 nearby units.
+  // Each backup unit that makes it to the scene adds a little to the odds and the payout.
+  const BACKUP_R = 380, BACKUP_ODDS = 0.07, BACKUP_CASH = 0.15, BACKUP_WAIT = 12;
+  function backupNeed(a) {
+    if (a.kind === 'stolen') return 2;
+    if (a.kind === 'warrant') return Math.random() < 0.5 ? 1 : 2;
+    if (a.kind === 'arrest' && a.a && a.a[0] === 'weapon') return 1;
+    return 0;
+  }
+  const canBackup = (x) => canPatrol(x) && x.type !== 'air' && (x.state === 'patrol' || x.state === 'avail');
+  function requestBackup(u) {
+    const n = backupNeed(u.act);
+    if (!n) return;
+    u.act.need = n; u.act.bk = [];
+    S.log(u.cs, n === 2 ? `Requesting two units for backup, 10-20 ${u.act.place}.` : `Requesting one unit for backup, 10-20 ${u.act.place}.`, 'unit pstop');
+    const d = (x) => dist(x.x, x.y, u.x, u.y);
+    const pool = S.st.units.filter((x) => x !== u && canBackup(x) && d(x) < BACKUP_R).sort((a, b) => d(a) - d(b)).slice(0, n);
+    if (!pool.length) { S.log('SCC', `No units close enough to back ${u.cs}. ${u.cs} is handling it alone.`, 'warn'); return; }
+    for (const x of pool) {
+      x.state = 'backup'; x.bk = u.id; x.bkOn = false; x.route = null; x.pt = null;
+      u.act.bk.push(x.id);
+      S.log(x.cs, `Copy, en route to back ${u.cs}.`, 'unit');
+    }
+    if (pool.length < n) S.log('SCC', `Only one unit free to back ${u.cs}.`, 'warn');
+  }
+  const backersOf = (u, onScene) => ((u.act && u.act.bk) || []).map(S.unitById).filter((x) => x && x.state === 'backup' && x.bk === u.id && (onScene === undefined || x.bkOn === onScene));
+  function releaseBackup(x) {
+    x.state = 'returning'; x.bk = null; x.bkOn = false; x.route = null; x.pt = null; x.stopCd = rnd(40, 80);
+  }
+  function backupUnit(u, dt) {
+    const L = S.unitById(u.bk);
+    if (!L || L.state !== 'stop' || !L.act || !L.act.bk || !L.act.bk.includes(u.id)) { releaseBackup(u); return; }
+    if (u.bkOn) return;
+    const side = (u.id % 2 ? 1 : -1) * 5;
+    if (drive(u, L.x + side, L.y + 4, S.unitSpeed(u, L.x, L.y), dt)) { u.bkOn = true; u.route = null; S.log(u.cs, `10-97, backing ${L.cs}.`, 'unit'); }
   }
   function finishActivity(u) {
     const st = S.st, a = u.act || { kind: 'ticket', place: '' };
@@ -1456,6 +1497,7 @@
     const mult = (1 + 0.25 * S.up('otsgrant')) * (night && S.up('saturation') ? 1.4 : 1) * (1 + 0.15 * S.perk('favor'));
     let money = 0, xp = 0, arrest = false, msg;
     const zone = STMAP[u.st] && STMAP[u.st].zone;
+    const backers = backersOf(u, true), bkN = backers.length, bkOdds = BACKUP_ODDS * bkN;
     if (a.kind === 'case') {
       if (Math.random() < 0.6 + S.classFx(u.type, u.st).goa) { money = rnd(90, 150); xp = 10; arrest = Math.random() < 0.5; S.addCrime(zone, -1.5); msg = arrest ? 'Case closed, suspect identified and 10-15 on a warrant.' : 'Case closed, filed with the DA. 10-8.'; }
       else { xp = 2; msg = 'Lead went nowhere. Back to the case board. 10-8.'; }
@@ -1480,21 +1522,23 @@
       st.stats.stops++; st.day0.stops++;
     } else if (a.kind === 'arrest') {
       const sgP = S.sgtAt(u.st), pOk = (sgP && sgP.patrolOk) || 0;
-      const ok = Math.random() < 0.85 + 0.04 * S.up('training') + (u.partner ? 0.08 : 0) + pOk;
+      const ok = Math.random() < 0.85 + 0.04 * S.up('training') + (u.partner ? 0.08 : 0) + pOk + bkOdds;
       if (ok) { money = rnd(90, 170) * (a.a && a.a[0] === 'narcotics' ? 1 + 0.4 * S.up('narco') : 1) * (a.a && a.a[0] === 'weapon' ? 1.6 : 1); xp = 10; arrest = true; msg = a.a ? a.a[2] : 'Subject 10-15.'; }
       else { msg = 'Subject fled before I could make contact. 10-8.'; xp = 1; }
     } else if (a.kind === 'warrant') {
       const sgW = S.sgtAt(u.st);
-      const ok = Math.random() < 0.75 + 0.05 * S.up('clets') + S.classFx(u.type, u.st).run + (u.partner ? 0.1 : 0) + ((sgW && sgW.patrolOk) || 0);
+      const ok = Math.random() < 0.75 + 0.05 * S.up('clets') + S.classFx(u.type, u.st).run + (u.partner ? 0.1 : 0) + ((sgW && sgW.patrolOk) || 0) + bkOdds;
       if (ok) { money = rnd(220, 380); xp = 18; arrest = true; msg = pick(['Wanted subject 10-15 on a felony warrant. 10-29F confirmed.', 'Warrant suspect in custody after a short foot pursuit. 10-15.']); st.stats.warrants++; }
       else { msg = 'Warrant suspect gave us the slip. 10-8, continuing search.'; xp = 2; }
     } else {
-      money = rnd(160, 280); xp = 14; arrest = Math.random() < 0.6;
+      money = rnd(160, 280); xp = 14; arrest = Math.random() < 0.6 + 2 * bkOdds;
       msg = arrest ? 'Stolen vehicle recovered, driver 10-15. 10-29V cleared.' : 'Stolen vehicle recovered unoccupied. 10-29V cleared, owner notified.';
     }
     const sgC = S.sgtAt(u.st);
     if (sgC && sgC.patrolCash) money *= 1 + sgC.patrolCash;
-    money = Math.round((money * mult) / 5) * 5;
+    money = Math.round((money * mult * (1 + BACKUP_CASH * bkN)) / 5) * 5;
+    if (bkN) msg += ` Thanks for the backup, ${backers.map((x) => x.cs).join(' and ')}.`;
+    for (const x of backersOf(u)) releaseBackup(x);
     if (a.kind === 'ticket' || a.kind === 'ped') track('stops');
     if (arrest) track('arrests');
     if (arrest && (a.kind === 'warrant' || (a.kind === 'ped'))) track('warrants');
@@ -1514,7 +1558,14 @@
       return;
     }
     if (u.state === 'avail') { u.state = 'patrol'; u.pt = null; u.stopCd = rnd(15, 60); }
-    if (u.state === 'stop') { u.stopT -= dt; if (u.stopT <= 0) finishActivity(u); return; }
+    if (u.state === 'stop') {
+      u.stopT -= dt;
+      if (u.stopT > 0) return;
+      // hold the stop a little longer while backup is still on the way
+      if (u.act && backersOf(u, false).length && (u.act.hold = (u.act.hold || 0) + dt) < BACKUP_WAIT) return;
+      finishActivity(u);
+      return;
+    }
     if (!u.pt) u.pt = patrolPoint(u);
     if (drive(u, u.pt[0], u.pt[1], S.unitSpeed(u, u.pt[0], u.pt[1]) * 0.55, dt)) u.pt = null;
     if (doesStops(u)) {

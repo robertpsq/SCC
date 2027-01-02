@@ -16,6 +16,7 @@
     if (u.state === 'returning') return '10-19';
     if (u.state === 'patrol') return '10-8 PATROL';
     if (u.state === 'stop') return '10-6 STOP';
+    if (u.state === 'backup') return u.bkOn ? '10-97 BACKUP' : '10-4 ▸ BACKUP';
     if (u.state === 'transport') return '10-15 TRANSPORT';
     if (u.state === 'break') return '10-7 BREAK';
     if (u.state === 'enroute') { const c = S.getCall(u.call); return '10-4 ▸ ' + (c ? c.code : ''); }
@@ -268,7 +269,7 @@
     let h = '';
     for (const u of busy) {
       const c = u.call ? S.getCall(u.call) : null;
-      const asg = c ? `<span style="color:${S.map.PR_COL[c.pr]}">${c.code}</span> · ${c.loc}` : u.state === 'stop' ? `Self-initiated · ${u.act ? u.act.place : ''}` : u.state === 'break' ? `Meal break · ${S.STMAP[u.st].name}` : u.state === 'transport' ? `▸ ${S.STMAP[u.st].name} with prisoner` : u.state === 'returning' ? `▸ ${S.STMAP[u.st].name}` : u.state === 'oos' ? 'Out of service' : u.state === 'down' ? '<span style="color:var(--p1)">DEPUTY DOWN</span>' : '';
+      const asg = c ? `<span style="color:${S.map.PR_COL[c.pr]}">${c.code}</span> · ${c.loc}` : u.state === 'stop' ? `Self-initiated · ${u.act ? u.act.place : ''}${u.act && u.act.bk && u.act.bk.length ? ' · backup ' + u.act.bk.map((id) => (S.unitById(id) || {}).cs).filter(Boolean).join(', ') : ''}` : u.state === 'backup' ? `Backing ${(S.unitById(u.bk) || {}).cs || ''}${S.unitById(u.bk) && S.unitById(u.bk).act ? ' · ' + S.unitById(u.bk).act.place : ''}` : u.state === 'break' ? `Meal break · ${S.STMAP[u.st].name}` : u.state === 'transport' ? `▸ ${S.STMAP[u.st].name} with prisoner` : u.state === 'returning' ? `▸ ${S.STMAP[u.st].name}` : u.state === 'oos' ? 'Out of service' : u.state === 'down' ? '<span style="color:var(--p1)">DEPUTY DOWN</span>' : '';
       const recent = u.lastT !== undefined && st.clock - u.lastT < 2;
       h += `<div class="brow ${recent ? 'live' : ''}" data-uid="${u.id}">
         <span class="dot" style="background:${S.map.TYPE_COL[u.type]}"></span><b class="mono" title="${u.name ? esc(u.name) : ''}">${u.cs}</b>

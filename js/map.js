@@ -612,9 +612,9 @@
     const c = u.call ? S.getCall(u.call) : null;
     const code3 = u.state === 'enroute' && c && S.isCode3(c);
     const sceneLit = u.state === 'onscene' && c && c.pr <= 2;
-    const lit = code3 || sceneLit || u.state === 'stop';
+    const lit = code3 || sceneLit || u.state === 'stop' || u.state === 'backup';
     const ph = (t * 3.2 + u.id * 0.37) % 1 < 0.5;
-    const moving = u.state === 'enroute' || u.state === 'patrol' || u.state === 'returning' || u.state === 'transport' || u.state === 'break';
+    const moving = u.state === 'enroute' || (u.state === 'backup' && !u.bkOn) || u.state === 'patrol' || u.state === 'returning' || u.state === 'transport' || u.state === 'break';
     ctx.save(); ctx.translate(sx, sy); ctx.scale(sc, sc);
     if (u.type === 'air') { drawHeli(u, hd, lit, ph); ctx.restore(); return; }
     ctx.rotate(hd);
@@ -687,7 +687,7 @@
     if (u.player) { ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 0.9; rr(-hl - 0.6, -hw - 0.6, L + 1.2, Wd + 1.2, 2.6); ctx.stroke(); }
     ctx.restore();
     // deputies out of the car on scene
-    if (u.state === 'onscene' || u.state === 'stop') {
+    if (u.state === 'onscene' || u.state === 'stop' || (u.state === 'backup' && u.bkOn)) {
       const n = u.partner ? 2 : 1;
       for (let i = 0; i < n; i++) {
         const a = u.id * 1.7 + i * 2.4 + Math.sin(t * 0.8 + u.id + i) * 0.5;
