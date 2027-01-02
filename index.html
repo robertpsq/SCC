@@ -1,8 +1,8 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>SCC â€” Sheriff's Communications Center</title>
+<title>SCC — Sheriff's Communications Center</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css?v=37">
 </head>
@@ -11,7 +11,7 @@
   <header id="top">
     <div class="brand">
       <svg class="badge" viewBox="-50 -50 100 100"><use href="#star"/></svg>
-      <div><div class="b1">SCC</div><div class="b2">LSSD Â· Sheriff's Communications Center</div></div>
+      <div><div class="b1">SCC</div><div class="b2">LSSD · Sheriff's Communications Center</div></div>
     </div>
     <div class="sgtchip hidden" id="sgtChip" title="Field Sergeant"></div>
     <div class="stat clock"><div class="lbl" id="dayLbl">DAY 1</div><div class="val mono" id="clock">07:00</div><div class="sub" id="wxLbl"></div></div>
@@ -19,17 +19,17 @@
     <div class="stat wide"><div class="lbl">PUBLIC TRUST <span id="trustN" class="mono"></span></div><div class="bar"><i id="trustBar"></i></div></div>
     <div class="stat wide"><div class="lbl"><span id="rankName">Dispatcher Trainee</span> <span id="xpN" class="mono"></span></div><div class="bar xp"><i id="xpBar"></i></div></div>
     <div class="speed" id="speed">
-      <button data-s="0" title="Pause (Space)">âšâš</button>
-      <button data-s="1" title="1x (1)">1Ã—</button>
-      <button data-s="2" title="2x (2)">2Ã—</button>
-      <button data-s="3" title="3x (3)">3Ã—</button>
+      <button data-s="0" title="Pause (Space)">❚❚</button>
+      <button data-s="1" title="1x (1)">1×</button>
+      <button data-s="2" title="2x (2)">2×</button>
+      <button data-s="3" title="3x (3)">3×</button>
     </div>
-    <button class="tbtn" id="coinBtn" title="Challenge Coins: requisitions &amp; perks">ðŸª™ 0</button>
+    <button class="tbtn" id="coinBtn" title="Challenge Coins: requisitions &amp; perks">🪙 0</button>
     <button class="tbtn" id="goalsBtn" title="Daily challenges &amp; commendations (G)">GOALS <span id="goalsN" class="mono">0/3</span></button>
     <button class="tbtn gold" id="hqBtn" title="Headquarters (H)">HQ</button>
     <button class="tbtn" id="codesBtn" title="Radio codes (C)">10-CODES</button>
-    <button class="tbtn icon" id="soundBtn" title="Sound">ðŸ”Š</button>
-    <button class="tbtn icon" id="menuBtn" title="Menu (Esc)">â˜°</button>
+    <button class="tbtn icon" id="soundBtn" title="Sound">🔊</button>
+    <button class="tbtn icon" id="menuBtn" title="Menu (Esc)">☰</button>
   </header>
   <main id="mapwrap">
     <canvas id="map"></canvas>
@@ -40,18 +40,18 @@
     <div id="toasts"></div>
     <div id="radio">
       <div class="rhead">
-        <span class="rtitle">ðŸ“» LSSD RADIO</span>
+        <span class="rtitle">📻 LSSD RADIO</span>
         <span class="tx" id="tx"><span class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><b id="txWho">CH. 1 CLEAR</b></span>
         <span class="rtabs"><b data-act="rtab" data-id="log" class="on">TRAFFIC</b><b data-act="rtab" data-id="board">COMMITTED <span class="cnt" id="boardCnt">0</span></b></span>
         <span class="rrate mono" id="rate"></span>
-        <button class="rcol" data-act="rcol" title="Collapse / expand the radio">â–¾</button>
+        <button class="rcol" data-act="rcol" title="Collapse / expand the radio">▾</button>
       </div>
       <div class="rbody"><div id="log" class="scroll mono"></div><div id="board" class="scroll hidden"></div></div>
     </div>
     <div id="mapctl">
-      <button id="fitBtn" title="Fit jurisdiction (F)">â¤¢</button>
-      <button id="zinBtn" title="Zoom in">ï¼‹</button>
-      <button id="zoutBtn" title="Zoom out">ï¼</button>
+      <button id="fitBtn" title="Fit jurisdiction (F)">⤢</button>
+      <button id="zinBtn" title="Zoom in">＋</button>
+      <button id="zoutBtn" title="Zoom out">－</button>
     </div>
     <div id="edge"></div>
   </main>
@@ -72,7 +72,7 @@
     <svg class="tbadge" viewBox="-50 -50 100 100"><use href="#star"/></svg>
     <div class="t1">SCC</div>
     <div class="t2">SHERIFF'S COMMUNICATIONS CENTER</div>
-    <div class="t3">Los Santos County Sheriff's Department Â· Dispatch Operations</div>
+    <div class="t3">Los Santos County Sheriff's Department · Dispatch Operations</div>
     <div class="tbtns" id="tbtns"></div>
     <div class="tmeta" id="tmeta"></div>
     <div class="tdaily" id="tdaily"></div>
@@ -91,7 +91,7 @@
       <circle r="48" fill="url(#ringG)" stroke="#c9a23a" stroke-width="2.6"/>
       <circle r="42.5" fill="none" stroke="#c9a23a" stroke-width="0.8" opacity=".7"/>
       <text font-size="7.6" font-weight="800" fill="#f2c14e" font-family="Segoe UI" letter-spacing="1.6"><textPath href="#arcTop" startOffset="50%" text-anchor="middle">LOS SANTOS COUNTY</textPath></text>
-      <text font-size="7.6" font-weight="800" fill="#f2c14e" font-family="Segoe UI" letter-spacing="2.4" dy="6"><textPath href="#arcBot" startOffset="50%" text-anchor="middle">â˜… SHERIFF â˜…</textPath></text>
+      <text font-size="7.6" font-weight="800" fill="#f2c14e" font-family="Segoe UI" letter-spacing="2.4" dy="6"><textPath href="#arcBot" startOffset="50%" text-anchor="middle">★ SHERIFF ★</textPath></text>
       <circle r="34.5" fill="#102016" stroke="#7a5a12" stroke-width="0.8"/>
       <path fill="url(#goldG)" stroke="#6b4e10" stroke-width="1.4" stroke-linejoin="round" d="M0.00,-31.00 L8.50,-14.72 L26.85,-15.50 L17.00,0.00 L26.85,15.50 L8.50,14.72 L0.00,31.00 L-8.50,14.72 L-26.85,15.50 L-17.00,0.00 L-26.85,-15.50 L-8.50,-14.72 Z"/>
       <circle cx="0.00" cy="-32.86" r="3.6" fill="url(#goldG)" stroke="#6b4e10" stroke-width="0.9"/><circle cx="28.46" cy="-16.43" r="3.6" fill="url(#goldG)" stroke="#6b4e10" stroke-width="0.9"/><circle cx="28.46" cy="16.43" r="3.6" fill="url(#goldG)" stroke="#6b4e10" stroke-width="0.9"/><circle cx="0.00" cy="32.86" r="3.6" fill="url(#goldG)" stroke="#6b4e10" stroke-width="0.9"/><circle cx="-28.46" cy="16.43" r="3.6" fill="url(#goldG)" stroke="#6b4e10" stroke-width="0.9"/><circle cx="-28.46" cy="-16.43" r="3.6" fill="url(#goldG)" stroke="#6b4e10" stroke-width="0.9"/>
