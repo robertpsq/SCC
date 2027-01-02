@@ -228,6 +228,7 @@
     S.st = st;
     for (const u of st.units) if (!u.name) S.rename(u, crewKey(u));
     for (const u of st.units) if (u.partner && !u.name2 && !u.player) S.namePartner(u);
+    S.dedupeNames();
     if (S.meta && S.meta.profile && !st.units.some((u) => u.player)) {
       const sid = Object.keys(st.stations).find((k) => STMAP[k] && !STMAP[k].team);
       if (sid) S.addPlayer(sid);
@@ -284,6 +285,7 @@
     st.sgts[zone] = id;
     const main = S.STATIONS.find((s) => s.zone === zone && s.main);
     const u = st.units.find((x) => x.type === 'sup' && x.st === main.id) || S.addUnit('sup', main.id, true);
+    S.dedupeNames();
     S.log(u.cs, `${SGT(id).name} (${SGT(id).title}) 10-8, supervising ${S.ZMAP[zone].name}.`, 'good');
     return true;
   };
@@ -339,15 +341,37 @@
     air: ['air'], k9: ['k9', 'tk9'], met: ['met'], sar: ['sar'] };
   S.nameFor = function (key, except) {
     const R = S.ROSTER; if (!R || !ROSTER_FOR[key]) return null;
-    const used = new Set(S.st.units.filter((x) => x !== except).flatMap((x) => [x.name, x.name2]).filter(Boolean));
+    const used = S.usedNames(except);
     let groups = ROSTER_FOR[key];
     if (key === 'seb' || key === 'bomb') groups = [pick(groups)]; // Red or Blue team, at random
     for (const gk of groups) {
-      const free = (R[gk] || []).filter((n) => !used.has(n));
+      const free = (R[gk] || []).filter((n) => !used.has(S.personKey(n)));
       if (free.length) return { name: pick(free), team: gk === 'sebRed' ? 'Red Team' : gk === 'sebBlue' ? 'Blue Team' : null };
     }
-    const all = groups.flatMap((gk) => R[gk] || []);
-    return all.length ? { name: pick(all), team: null } : null;
+    // every roster name in these groups is taken: borrow any free name from the whole roster
+    const any = Object.values(R).flat().filter((n) => !used.has(S.personKey(n)));
+    return any.length ? { name: pick(any), team: null } : null;
+  };
+  // one person, one car: names match without the rank title ("Sgt. Samuel Roberts" = "Dep. Samuel Roberts")
+  S.personKey = (n) => String(n || '').replace(/^[A-Za-z]+\.\s+/, '').trim().toLowerCase();
+  S.usedNames = function (except) {
+    const used = new Set();
+    for (const x of S.st.units) if (x !== except) { if (x.name) used.add(S.personKey(x.name)); if (x.name2) used.add(S.personKey(x.name2)); }
+    for (const g of S.sgtList()) used.add(S.personKey(g.name)); // your Field Sergeants are in the supervisor cars
+    if (S.meta && S.meta.profile) used.add(S.personKey(S.meta.profile.name));
+    return used;
+  };
+  // give a new name to anyone who appears in two places (older saves, a sergeant picked later)
+  S.dedupeNames = function () {
+    const seen = new Set(S.sgtList().map((g) => S.personKey(g.name)));
+    if (S.meta && S.meta.profile) seen.add(S.personKey(S.meta.profile.name));
+    for (const u of S.st.units) {
+      if (u.player || TYPES[u.type].supervisor) continue;
+      if (u.name && seen.has(S.personKey(u.name))) { delete u.name; S.rename(u, crewKey(u)); }
+      if (u.name) seen.add(S.personKey(u.name));
+      if (u.name2 && seen.has(S.personKey(u.name2))) { delete u.name2; S.namePartner(u); }
+      if (u.name2) seen.add(S.personKey(u.name2));
+    }
   };
   // the deputies in a car, for the units panel
   S.deputiesOf = function (u) {

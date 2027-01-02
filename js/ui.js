@@ -723,6 +723,7 @@
       if (name.length < 2) { $('pfErr').textContent = 'Enter a name (at least 2 letters).'; return; }
       const prev = S.meta.profile;
       S.meta.profile = { name, assign };
+      if (S.st) S.dedupeNames();
       if (S.st && !S.reassignPlayer()) { S.meta.profile = prev; $('pfErr').textContent = 'Your deputy is busy on a call. Change assignment once they clear.'; return; }
       S.saveMeta();
       U.closeModal(false);
