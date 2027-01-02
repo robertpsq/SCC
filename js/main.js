@@ -44,6 +44,8 @@
         case 'tx': if (e.data !== 'SCC' && e.data !== 'CAD') snd('radio', 700); break;
         case 'dayend': S.save(); if (U.dayReports && !U.modal) U.dayReport(e.data); break;
         case 'gameover': S.clearSave(); U.gameOver(); break;
+        case 'levelend': snd('rank'); U.levelEnd(e.data); break;
+        case 'decision': if (!U.modal) U.openDecision(); break;
       }
     }
   }
@@ -71,6 +73,24 @@
     requestAnimationFrame(loop);
   }
 
+  function showApp() {
+    $('title').style.display = 'none';
+    $('app').classList.remove('hidden');
+    U.selCall = null; U.selUnits.clear();
+    U.speed = 1; U.lastSpeed = 1;
+    S.map.resize();
+    S.map.fitOwned(true);
+    S.logDirty = true;
+    U.render(true);
+    U.renderSgtChip();
+  }
+  M.startLevel = function (i) {
+    if (!S.levelUnlocked(i)) return;
+    S.newCampaign(i);
+    S.save();
+    showApp();
+    U.openBrief();
+  };
   M.start = function (fresh) {
     if (fresh || !S.load()) S.newGame();
     $('title').style.display = 'none';
@@ -91,23 +111,24 @@
     $('app').classList.add('hidden');
     $('title').style.display = '';
     const has = S.hasSave();
+    let cur = null; try { cur = JSON.parse(localStorage.getItem('scc_save')); } catch (e) { /* no save */ }
+    const curTxt = cur && cur.mode === 'campaign' && S.LEVELS[cur.level] ? `Assignment ${S.LEVELS[cur.level].id} · ${S.LEVELS[cur.level].name} · day ${cur.day}` : cur ? `Sandbox · day ${cur.day}` : '';
     const b = $('tbtns');
-    b.innerHTML = (has ? '<button class="go" id="tCont">CONTINUE WATCH</button><button id="tNew">NEW WATCH</button>' : '<button class="go" id="tNew">BEGIN WATCH</button>') +
-      `<button id="tCoins">CHALLENGE COINS · ${S.meta.coins} 🪙</button><button id="tHelp">HOW TO PLAY</button>`;
-    if (has) $('tCont').onclick = () => { S.audio.unlock(); M.start(false); };
-    $('tNew').onclick = () => {
-      S.audio.unlock();
-      if (has) {
-        U.openModal('title', `<div class="mbody center" style="padding:30px"><div class="big" style="font-size:20px">Start a new watch?</div><p style="color:var(--dim)">Your current save will be overwritten. Challenge Coins and perks are kept.</p>
-          <div class="btnrow" style="max-width:360px;margin:16px auto 0"><button class="btn go" id="cfYes">START NEW</button><button class="btn" data-act="mclose">CANCEL</button></div></div>`);
-        $('cfYes').onclick = () => { U.closeModal(false); M.start(true); };
-      } else M.start(true);
-    };
+    const p = S.meta.profile;
+    b.innerHTML = (has ? `<button class="go" id="tCont">CONTINUE<small>${curTxt}</small></button>` : '') +
+      `<button class="${has ? '' : 'go'}" id="tCamp">CAMPAIGN</button>` +
+      `<button id="tCoins">CHALLENGE COINS · ${S.meta.coins} 🪙</button><button id="tHelp">HOW TO PLAY</button>` +
+      (p ? `<button id="tProf" class="tprof">★ Dep. ${U.esc(p.name)} · #${U.esc(p.badge)}</button>` : '');
+    const needProfile = (fn) => { S.audio.unlock(); if (!S.meta.profile) U.openProfile(() => { M.toTitle(); fn(); }); else fn(); };
+    if (has) $('tCont').onclick = () => needProfile(() => M.start(false));
+    $('tCamp').onclick = () => needProfile(() => U.openCampaign());
+    if (p) $('tProf').onclick = () => U.openProfile(() => M.toTitle());
     $('tCoins').onclick = () => { U.openPerks(); };
     $('tHelp').onclick = () => U.openModal('title', `<div class="mhead"><h2>HOW TO PLAY</h2><span class="sp"></span><button class="mclose" data-act="mclose">✕</button></div>` + U.helpHtml());
     const m = S.meta;
     $('tmeta').innerHTML = (msg ? `<div style="color:var(--gold);margin-bottom:8px">${msg}</div>` : '') +
-      '' + (m.prestiges ? `Watches retired: ${m.prestiges} · Lifetime coins: ${m.lifetimeCoins} · Best day: ${m.best.day}` : 'Start in Davis. Build the department. Cover the whole county.');
+      (() => { const stars = S.LEVELS.reduce((a, L) => a + ((m.camp && m.camp.stars[L.id]) || 0), 0); return stars ? `Campaign: ${stars} / ${S.LEVELS.length * 3} ★ · Lifetime coins: ${m.lifetimeCoins}` : 'Six Assignments across Los Santos County. Start in Davis.'; })();
+    if (!S.meta.profile && !msg) setTimeout(() => { if ($('title').style.display !== 'none' && !U.modal) U.openProfile(() => M.toTitle()); }, 300);
   };
 
   window.addEventListener('load', () => {

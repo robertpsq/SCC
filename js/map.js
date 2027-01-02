@@ -9,6 +9,7 @@
     sup: '#f2c14e', air: '#38bdf8', spt: '#fb7185', sar: '#fbbf24', seb: '#ef4444', bomb: '#f97316',
   };
   M.TYPE_COL = TYPE_COL;
+  const TYPES_TEAM = (u) => (S.UNIT_TYPES[u.type] || {}).team;
   const ZONE_TINT = {
     davis: '#102335', vespucci: '#0f2438', vinewood: '#112236', hills: '#10251f', sandy: '#221f15', paleto: '#0f2419',
   };
@@ -269,7 +270,7 @@
         ctx.font = 'bold 14px Segoe UI'; ctx.textAlign = 'center'; ctx.fillText('✚', sx, sy + 5);
         continue;
       }
-      if (atStation && !sel && cam.z < 1.6) continue; // stacked at station; station marker represents them
+      if (atStation && !sel && !u.player && cam.z < 1.6) continue; // stacked at station; station marker represents them
       ctx.globalAlpha = u.state === 'oos' ? 0.4 : 1;
       if (u.state === 'stop') { // stopped vehicle ahead of the unit, lights flashing
         ctx.fillStyle = '#9aa7b6'; roundRect(sx + 6, sy - 3, 7, 6, 1.5); ctx.fill();
@@ -277,11 +278,32 @@
         ctx.fillStyle = ph ? 'rgba(255,60,60,0.9)' : 'rgba(60,120,255,0.9)';
         ctx.beginPath(); ctx.arc(sx, sy, 9 + (ph ? 2 : 0), 0, 7); ctx.globalAlpha = 0.25; ctx.fill(); ctx.globalAlpha = 1;
       }
-      drawVehicle(u, sx, sy, col);
-      if (sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(sx, sy, 10, 0, 7); ctx.stroke(); }
-      if (cam.z > 1.5 || sel || (hover && hover.obj === u)) {
+      // SEB passengers ride inside the leader's Bearcat; on scene they deploy on foot around it
+      const lead = u.ride && S.unitById(u.ride);
+      if (lead && (u.state === 'enroute' || u.state === 'returning') && lead.state === u.state) { ctx.globalAlpha = 1; continue; }
+      if (lead && u.state === 'onscene') { figure(sx, sy, Math.max(0.9, Math.min(3, 0.8 + cam.z * 0.34)), '#2a3a2a'); ctx.globalAlpha = 1; continue; }
+      if (u.player) { // your deputy: pulsing gold ring
+        const pr = 11 + Math.sin(t * 3) * 2;
+        ctx.strokeStyle = 'rgba(242,193,78,0.75)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(sx, sy, pr, 0, 7); ctx.stroke();
+        ctx.fillStyle = 'rgba(242,193,78,0.12)'; ctx.beginPath(); ctx.arc(sx, sy, pr, 0, 7); ctx.fill();
+      }
+      drawVehicle(u, sx, sy, col, { big: u.player });
+      if (sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(sx, sy, 12, 0, 7); ctx.stroke(); }
+      const crew = TYPES_TEAM(u) === 'seb' ? S.crewOf(u).length + 1 : 0;
+      if (crew > 1) {
+        ctx.fillStyle = crew >= 4 ? '#ef4444' : '#7f1d1d'; ctx.beginPath(); ctx.arc(sx + 9, sy - 8, 5.5, 0, 7); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 8px Consolas'; ctx.textAlign = 'center'; ctx.fillText('×' + crew, sx + 9, sy - 5.3);
+      }
+      if (u.player) {
+        const nm = S.meta.profile ? 'DEP. ' + S.meta.profile.name.toUpperCase() : u.cs;
+        ctx.font = 'bold 9px Segoe UI'; ctx.textAlign = 'center';
+        const w = ctx.measureText(nm).width + 10;
+        ctx.fillStyle = 'rgba(20,16,6,0.85)'; roundRect(sx - w / 2, sy - 27, w, 13, 3); ctx.fill();
+        ctx.strokeStyle = 'rgba(242,193,78,0.8)'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = '#f2c14e'; ctx.fillText('★ ' + nm, sx, sy - 17.5);
+      } else if (cam.z > 1.5 || sel || (hover && hover.obj === u)) {
         ctx.font = '9px Consolas'; ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(220,235,250,0.85)';
-        ctx.fillText(u.cs + (u.partner ? ' ²' : ''), sx + 8, sy + 3);
+        ctx.fillText(u.cs + (u.partner ? ' ²' : ''), sx + 9, sy + 3);
       }
       ctx.globalAlpha = 1;
     }
@@ -565,58 +587,163 @@
       if (sx > 0 && sy > 0 && sx < W && sy < H) label(r.name.toUpperCase(), sx, sy - 6, 'rgba(242,193,78,0.5)', 9, 1.5);
     }
   }
-  // ---- top-down vehicle icons, rotated to the direction of travel ----
-  const SHAPE = { motor: [9, 3.2], seb: [15, 7], bomb: [15, 7], sar: [14, 6.5], k9: [13, 6.5], spt: [13, 6], sup: [13, 6], det: [12, 5.6] };
-  function drawVehicle(u, sx, sy, col) {
-    const sc = Math.max(0.85, Math.min(1.5, 0.75 + cam.z * 0.18));
-    ctx.save(); ctx.translate(sx, sy); ctx.scale(sc, sc);
-    if (u.type === 'air') {
-      // helicopter: body, tail boom, spinning rotor
-      ctx.rotate((u.hd || 0));
-      ctx.fillStyle = col; ctx.strokeStyle = '#04070c'; ctx.lineWidth = 1;
-      ctx.fillRect(-9, -1, 7, 2);
-      ctx.beginPath(); ctx.ellipse(1, 0, 5, 3.6, 0, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(200,235,255,0.8)'; ctx.beginPath(); ctx.ellipse(3.5, 0, 1.6, 2.4, 0, 0, 7); ctx.fill();
-      ctx.rotate(t * 25);
-      ctx.strokeStyle = 'rgba(220,240,255,0.55)'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(9, 0); ctx.moveTo(0, -9); ctx.lineTo(0, 9); ctx.stroke();
-      ctx.restore();
-      return;
-    }
-    ctx.rotate(u.hd || 0);
-    const [L, Wd] = SHAPE[u.type] || [12, 5.8];
+  // ---- top-down vehicles, rotated to the direction of travel ----
+  // LSSD black-and-whites (black hood and trunk, white cabin and doors, roof light bar), unmarked detective
+  // sedans, motors, SUVs for K-9/SPT/supervisors, SAR trucks, a Bearcat for SEB and Aero helicopters.
+  const HD = new Map(); // smoothed heading per unit (render only)
+  function heading(u, dt) {
+    const target = u.hd || 0;
+    let h = HD.has(u.id) ? HD.get(u.id) : target;
+    let d = target - h; d = Math.atan2(Math.sin(d), Math.cos(d));
+    h += d * Math.min(1, dt * 8);
+    HD.set(u.id, h);
+    return h;
+  }
+  const BODY = { // length, width, kind
+    patrol: [12.5, 5.8, 'bw'], sup: [13.5, 6.4, 'suv'], k9: [13.5, 6.4, 'suv'], spt: [13.5, 6.4, 'suv'], met: [13, 6.2, 'suv'],
+    det: [12.5, 5.6, 'det'], motor: [8.5, 3, 'motor'], sar: [14.5, 6.8, 'sar'], seb: [16, 7.6, 'bearcat'], bomb: [16, 7.6, 'bearcat'],
+  };
+  function rr(x, y, w, h, r) { roundRect(x, y, w, h, r); }
+  let lastDraw = performance.now();
+  function drawVehicle(u, sx, sy, col, opt) {
+    const now = performance.now(); const fdt = Math.min(0.1, (now - lastDraw) / 1000);
+    const sc = Math.max(0.9, Math.min(3, 0.8 + cam.z * 0.34)) * (opt && opt.big ? 1.12 : 1);
+    const hd = heading(u, fdt || 0.016);
+    const c = u.call ? S.getCall(u.call) : null;
+    const code3 = u.state === 'enroute' && c && S.isCode3(c);
+    const sceneLit = u.state === 'onscene' && c && c.pr <= 2;
+    const lit = code3 || sceneLit || u.state === 'stop';
+    const ph = (t * 3.2 + u.id * 0.37) % 1 < 0.5;
     const moving = u.state === 'enroute' || u.state === 'patrol' || u.state === 'returning' || u.state === 'transport' || u.state === 'break';
+    ctx.save(); ctx.translate(sx, sy); ctx.scale(sc, sc);
+    if (u.type === 'air') { drawHeli(u, hd, lit, ph); ctx.restore(); return; }
+    ctx.rotate(hd);
+    const [L, Wd, kind] = BODY[u.type] || BODY.patrol;
+    const hl = L / 2, hw = Wd / 2;
+    // light glow on the road
+    if (lit) {
+      const g = ctx.createRadialGradient(0, 0, 1, 0, 0, L * 1.1);
+      g.addColorStop(0, ph ? 'rgba(255,50,60,0.38)' : 'rgba(60,110,255,0.38)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, L * 1.1, 0, 7); ctx.fill();
+    }
+    // headlights at night
+    if (moving && S.isNight()) {
+      const g = ctx.createLinearGradient(hl, 0, hl + 20, 0);
+      g.addColorStop(0, 'rgba(255,244,210,0.35)'); g.addColorStop(1, 'rgba(255,244,210,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(hl, -hw + 1); ctx.lineTo(hl + 20, -Wd * 1.2); ctx.lineTo(hl + 20, Wd * 1.2); ctx.lineTo(hl, hw - 1); ctx.fill();
+    }
     // shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.35)'; roundRect(-L / 2 + 1, -Wd / 2 + 1.2, L, Wd, 1.8); ctx.fill();
-    if (u.type === 'motor') {
-      ctx.fillStyle = col; roundRect(-L / 2, -Wd / 2, L, Wd, 1.5); ctx.fill();
-      ctx.fillStyle = '#e8eef5'; ctx.beginPath(); ctx.arc(-0.5, 0, 1.9, 0, 7); ctx.fill();
-    } else {
-      // body (detectives drive unmarked dark sedans with a colour stripe)
-      ctx.fillStyle = u.type === 'det' ? '#2a3442' : col; roundRect(-L / 2, -Wd / 2, L, Wd, 1.8); ctx.fill();
-      ctx.strokeStyle = '#04070c'; ctx.lineWidth = 0.8; ctx.stroke();
-      if (u.type === 'det') { ctx.fillStyle = col; ctx.fillRect(-L / 2 + 1, -0.6, L - 2, 1.2); }
-      else if (u.type === 'patrol' || u.type === 'sup' || u.type === 'k9' || u.type === 'spt') { ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(-L * 0.12, -Wd / 2, L * 0.34, Wd); } // white doors (LSSD livery)
-      // windshield + rear window
-      ctx.fillStyle = 'rgba(10,20,32,0.85)';
-      ctx.fillRect(L * 0.18, -Wd / 2 + 1, L * 0.14, Wd - 2);
-      ctx.fillRect(-L * 0.36, -Wd / 2 + 1, L * 0.1, Wd - 2);
-      // light bar
-      const lit = (u.state === 'enroute' && (() => { const c = S.getCall(u.call); return c && S.isCode3(c); })()) || u.state === 'stop';
-      const ph = (t * 4 + u.id * 0.37) % 1 < 0.5;
-      ctx.fillStyle = lit ? (ph ? '#ff3b3b' : '#5b8cff') : 'rgba(60,70,85,0.9)'; ctx.fillRect(-L * 0.06, -Wd / 2 + 0.6, 1.6, Wd / 2 - 0.6);
-      ctx.fillStyle = lit ? (ph ? '#5b8cff' : '#ff3b3b') : 'rgba(60,70,85,0.9)'; ctx.fillRect(-L * 0.06, 0, 1.6, Wd / 2 - 0.6);
-      if (lit) { ctx.globalAlpha = 0.22; ctx.fillStyle = ph ? '#ff3b3b' : '#3b6bff'; ctx.beginPath(); ctx.arc(0, 0, L * 0.8, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
-      // headlights at night
-      if (moving && S.isNight()) {
-        const g = ctx.createLinearGradient(L / 2, 0, L / 2 + 16, 0);
-        g.addColorStop(0, 'rgba(255,240,200,0.28)'); g.addColorStop(1, 'rgba(255,240,200,0)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(L / 2, -Wd / 2 + 1); ctx.lineTo(L / 2 + 16, -Wd); ctx.lineTo(L / 2 + 16, Wd); ctx.lineTo(L / 2, Wd / 2 - 1); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(-hl + 0.8, -hw + 1.4, L, Wd, 2); ctx.fill();
+    if (kind === 'motor') {
+      ctx.fillStyle = '#0d0f13'; rr(-hl, -hw, L, Wd, 1.5); ctx.fill();
+      ctx.fillStyle = '#f4f6f8'; rr(-hl + 2, -hw + 0.4, L * 0.45, Wd - 0.8, 1); ctx.fill(); // white tank fairing
+      ctx.fillStyle = '#e9edf2'; ctx.beginPath(); ctx.arc(-0.8, 0, 1.7, 0, 7); ctx.fill(); // helmet
+      ctx.fillStyle = '#1b2230'; ctx.beginPath(); ctx.arc(-0.4, 0, 0.8, 0, 7); ctx.fill();
+      if (lit) { ctx.fillStyle = ph ? '#ff3b3b' : '#4b7bff'; ctx.fillRect(hl - 1.6, -hw, 1.2, Wd); }
+      ctx.restore(); return;
+    }
+    if (kind === 'bearcat') { drawBearcat(u, L, Wd, lit, ph); ctx.restore(); return; }
+    // body
+    const dark = kind === 'det' ? '#2b323d' : kind === 'sar' ? '#f2f4f6' : '#0c0e12';
+    ctx.fillStyle = dark; rr(-hl, -hw, L, Wd, kind === 'suv' || kind === 'sar' ? 1.6 : 2.2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 0.6; ctx.stroke();
+    if (kind === 'bw' || kind === 'suv') {
+      // white cabin: doors and roof
+      ctx.fillStyle = '#f3f5f7'; rr(-L * 0.3, -hw, L * 0.52, Wd, 1); ctx.fill();
+      // hood crease highlight
+      ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(L * 0.24, -hw + 1, hl - L * 0.24 - 0.6, Wd - 2);
+      // push bar
+      ctx.fillStyle = '#05060a'; ctx.fillRect(hl - 0.2, -hw + 1, 1, Wd - 2);
+    } else if (kind === 'sar') {
+      ctx.fillStyle = '#16a34a'; ctx.fillRect(-hl, -0.7, L, 1.4); // green SAR stripe
+      ctx.fillStyle = '#f97316'; ctx.fillRect(-hl + 1, -hw, 1.6, Wd);
+    } else if (kind === 'det') {
+      ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fillRect(-L * 0.3, -hw + 0.6, L * 0.5, Wd - 1.2);
+    }
+    // glass
+    ctx.fillStyle = 'rgba(12,22,36,0.92)';
+    ctx.beginPath(); ctx.moveTo(L * 0.22, -hw + 0.9); ctx.lineTo(L * 0.33, -hw + 1.4); ctx.lineTo(L * 0.33, hw - 1.4); ctx.lineTo(L * 0.22, hw - 0.9); ctx.fill(); // windshield
+    ctx.fillRect(-L * 0.36, -hw + 1.1, L * 0.08, Wd - 2.2); // rear window
+    ctx.fillStyle = 'rgba(140,180,220,0.25)'; ctx.fillRect(L * 0.235, -hw + 1.2, 0.5, Wd - 2.4); // glare
+    // mirrors
+    ctx.fillStyle = dark; ctx.fillRect(L * 0.16, -hw - 0.7, 1, 0.8); ctx.fillRect(L * 0.16, hw - 0.1, 1, 0.8);
+    // light bar (none on unmarked detective cars: a dash light only)
+    if (kind !== 'det') {
+      const bx = -L * 0.02;
+      ctx.fillStyle = '#1b1f27'; ctx.fillRect(bx - 0.9, -hw + 0.7, 1.8, Wd - 1.4);
+      ctx.fillStyle = lit ? (ph ? '#ff3b3b' : '#5a2020') : '#5a2424'; ctx.fillRect(bx - 0.7, -hw + 0.9, 1.4, hw - 1.1);
+      ctx.fillStyle = lit ? (ph ? '#22306a' : '#4b7bff') : '#24306a'; ctx.fillRect(bx - 0.7, 0.2, 1.4, hw - 1.1);
+      if (lit) { ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(bx - 0.25, ph ? -hw + 1.3 : hw - 2, 0.5, 0.7); }
+    } else if (lit) { ctx.fillStyle = ph ? '#ff3b3b' : '#4b7bff'; ctx.fillRect(L * 0.26, ph ? -1.2 : 0.2, 0.8, 1); }
+    // tail lights (brighter when parked)
+    ctx.fillStyle = moving ? 'rgba(255,40,40,0.55)' : 'rgba(255,40,40,0.95)';
+    ctx.fillRect(-hl, -hw + 0.6, 0.7, 1.1); ctx.fillRect(-hl, hw - 1.7, 0.7, 1.1);
+    // front lights
+    ctx.fillStyle = 'rgba(255,250,225,0.9)'; ctx.fillRect(hl - 0.7, -hw + 0.6, 0.6, 1); ctx.fillRect(hl - 0.7, hw - 1.6, 0.6, 1);
+    // unit class accent: K-9 paw, supervisor gold, SPT red
+    if (u.type === 'k9' || (u.certs || []).includes('k9')) { ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.arc(-L * 0.18, 0, 0.9, 0, 7); ctx.fill(); }
+    if (u.type === 'sup') { ctx.fillStyle = '#f2c14e'; ctx.fillRect(-L * 0.3, -0.35, L * 0.52, 0.7); }
+    if (u.type === 'spt') { ctx.fillStyle = '#fb7185'; ctx.fillRect(-L * 0.3, -0.35, L * 0.52, 0.7); }
+    if (u.player) { ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 0.9; rr(-hl - 0.6, -hw - 0.6, L + 1.2, Wd + 1.2, 2.6); ctx.stroke(); }
+    ctx.restore();
+    // deputies out of the car on scene
+    if (u.state === 'onscene' || u.state === 'stop') {
+      const n = u.partner ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        const a = u.id * 1.7 + i * 2.4 + Math.sin(t * 0.8 + u.id + i) * 0.5;
+        const r = 9 * sc + Math.sin(t * 1.3 + i) * 1.2;
+        figure(sx + Math.cos(a) * r, sy + Math.sin(a) * r, sc, u.player && i === 0 ? '#f2c14e' : '#1c2433');
       }
     }
-    ctx.restore();
-    // fatigue warning
-    if ((u.fat || 0) >= 70 && cam.z > 1.3) { ctx.fillStyle = 'rgba(255,200,80,0.9)'; ctx.font = 'bold 8px Segoe UI'; ctx.textAlign = 'center'; ctx.fillText('z', sx - 8, sy - 6); }
+    if ((u.fat || 0) >= 70 && cam.z > 1.3) { ctx.fillStyle = 'rgba(255,200,80,0.9)'; ctx.font = 'bold 8px Segoe UI'; ctx.textAlign = 'center'; ctx.fillText('z', sx - 9, sy - 7); }
+    lastDraw = now;
+  }
+  function figure(x, y, sc, col) {
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.arc(x + 0.6, y + 0.8, 1.6 * sc, 0, 7); ctx.fill();
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 1.5 * sc, 0, 7); ctx.fill();
+    ctx.fillStyle = '#c9a27e'; ctx.beginPath(); ctx.arc(x, y, 0.7 * sc, 0, 7); ctx.fill();
+  }
+  // SEB Lenco BearCat: boxy armoured truck, roof hatch, firing ports, crew count
+  function drawBearcat(u, L, Wd, lit, ph) {
+    const hl = L / 2, hw = Wd / 2;
+    ctx.fillStyle = '#15191e'; rr(-hl, -hw, L, Wd, 1.2); ctx.fill();
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 0.7; ctx.stroke();
+    ctx.fillStyle = '#23292f'; rr(-hl + 1.2, -hw + 0.9, L - 4.2, Wd - 1.8, 0.8); ctx.fill(); // armoured roof
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 0.4; // panel seams
+    for (let x = -hl + 3.5; x < hl - 3; x += 3) { ctx.beginPath(); ctx.moveTo(x, -hw + 1); ctx.lineTo(x, hw - 1); ctx.stroke(); }
+    ctx.fillStyle = '#2f363d'; ctx.beginPath(); ctx.arc(-L * 0.08, 0, 1.6, 0, 7); ctx.fill(); // roof hatch
+    ctx.strokeStyle = '#0a0c0f'; ctx.lineWidth = 0.5; ctx.stroke();
+    ctx.fillStyle = '#0a0c0f'; ctx.fillRect(-L * 0.08 - 0.3, -1.6, 0.6, 3.2);
+    ctx.fillStyle = 'rgba(40,70,100,0.9)'; ctx.fillRect(hl - 3.1, -hw + 1, 1.1, Wd - 2); // small armoured windshield
+    ctx.fillStyle = '#080a0c'; ctx.fillRect(hl - 1.6, -hw + 0.5, 1.6, Wd - 1); // ram bumper
+    ctx.fillStyle = '#e5e7eb'; ctx.font = 'bold 2.2px Segoe UI'; ctx.textAlign = 'center'; ctx.save(); ctx.rotate(Math.PI / 2); ctx.fillText('SHERIFF', 0, L * 0.3); ctx.restore();
+    // light strip front corners
+    ctx.fillStyle = lit ? (ph ? '#ff3b3b' : '#5a2020') : '#4a1f1f'; ctx.fillRect(hl - 3.3, -hw + 0.3, 1.6, 0.9);
+    ctx.fillStyle = lit ? (ph ? '#22306a' : '#4b7bff') : '#202a55'; ctx.fillRect(hl - 3.3, hw - 1.2, 1.6, 0.9);
+    ctx.fillStyle = moving(u) ? 'rgba(255,40,40,0.5)' : 'rgba(255,40,40,0.95)'; ctx.fillRect(-hl, -hw + 0.6, 0.6, 1.2); ctx.fillRect(-hl, hw - 1.8, 0.6, 1.2);
+  }
+  const moving = (u) => u.state === 'enroute' || u.state === 'returning';
+  // LSSD Aero Bureau helicopter: black-and-white airframe, spinning rotor disc, night searchlight
+  function drawHeli(u, hd, lit, ph) {
+    ctx.rotate(hd);
+    if (S.isNight() && (u.state === 'enroute' || u.state === 'onscene')) {
+      const g = ctx.createRadialGradient(10, 0, 0, 10, 0, 16);
+      g.addColorStop(0, 'rgba(255,250,220,0.35)'); g.addColorStop(1, 'rgba(255,250,220,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(10, 0, 16, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(3, 4, 6, 3.5, 0, 0, 7); ctx.fill(); // ground shadow, offset (it flies)
+    ctx.fillStyle = '#0d0f13'; ctx.fillRect(-11, -0.8, 8, 1.6); // tail boom
+    ctx.fillStyle = '#f3f5f7'; ctx.fillRect(-11.5, -2.2, 1.4, 4.4); // tail fin
+    ctx.fillStyle = '#0d0f13'; ctx.beginPath(); ctx.ellipse(1, 0, 5.6, 3.6, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#f3f5f7'; ctx.beginPath(); ctx.ellipse(0, 0, 3.4, 3.5, 0, 0, 7); ctx.fill(); // white cabin band
+    ctx.fillStyle = 'rgba(120,180,230,0.85)'; ctx.beginPath(); ctx.ellipse(4, 0, 2, 2.6, 0, 0, 7); ctx.fill(); // bubble canopy
+    ctx.fillStyle = (t * 2) % 1 < 0.15 ? '#ff3b3b' : '#4a1f1f'; ctx.beginPath(); ctx.arc(-3, 0, 0.6, 0, 7); ctx.fill(); // anti-collision beacon
+    ctx.save(); ctx.translate(-11, 0); ctx.rotate(t * 40); ctx.strokeStyle = 'rgba(230,240,250,0.5)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(-2, 0); ctx.lineTo(2, 0); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = 'rgba(220,235,250,0.10)'; ctx.beginPath(); ctx.arc(1, 0, 10, 0, 7); ctx.fill(); // rotor disc blur
+    ctx.rotate(t * 28);
+    ctx.strokeStyle = 'rgba(230,240,250,0.6)'; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(10, 0); ctx.moveTo(0, -10); ctx.lineTo(0, 10); ctx.stroke();
+    ctx.fillStyle = '#0d0f13'; ctx.beginPath(); ctx.arc(0, 0, 1, 0, 7); ctx.fill();
   }
 
   // ---- weather overlay (screen space) ----

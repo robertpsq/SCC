@@ -461,3 +461,76 @@ kbd { background: #1a2636; border: 1px solid var(--line2); border-bottom-width: 
 #detail { max-height: calc(100% - 210px); }
 #mapctl { bottom: 10px; }
 @media (max-width: 1450px) { #radio { left: 256px; } #radio .rrate { display: none; } }
+
+/* ---------- your deputy card, morale, assignment goals ---------- */
+#ocard { padding: 8px 8px 6px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; background: linear-gradient(180deg, rgba(242,193,78,.06), transparent); }
+#ocard:empty { display: none; }
+#ocard .me { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 3px; border-radius: 6px; }
+#ocard .me:hover { background: rgba(242,193,78,.08); }
+.meav { width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #5a4715, #1a1406 75%); border: 2px solid var(--gold); box-shadow: 0 0 10px rgba(242,193,78,.35); }
+.meav span { color: var(--gold); font-size: 14px; }
+.mei { min-width: 0; }
+.men { font-weight: 800; font-size: 12px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mes { font: 10px Consolas; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mes b.avail { color: var(--green); } .mes b.enroute { color: var(--p2); } .mes b.onscene { color: var(--p3); } .mes b.oos, .mes b.down { color: var(--p1); }
+#ocard .mor { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; font-size: 9px; font-weight: 800; letter-spacing: 1px; color: var(--dim); }
+#ocard .mor .bar { height: 5px; background: #0a1523; border-radius: 3px; overflow: hidden; }
+#ocard .mor .bar i { display: block; height: 100%; border-radius: 3px; transition: width .4s; }
+#ocard .mor b { font: 700 10px Consolas; }
+.asg { background: rgba(10,20,34,.7); border: 1px solid rgba(242,193,78,.18); border-radius: 7px; padding: 6px 7px; }
+.asg .ah { display: flex; justify-content: space-between; gap: 6px; font-size: 9px; font-weight: 800; letter-spacing: .8px; color: var(--gold); margin-bottom: 3px; white-space: nowrap; }
+.asg .ah span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.asg .gl { display: flex; gap: 5px; font-size: 10px; color: var(--dim); line-height: 1.35; }
+.asg .gl i { font-style: normal; color: #4b5a70; flex: none; }
+.asg .gl.ok { color: var(--text); } .asg .gl.ok i { color: var(--gold); }
+.asg .gl em { font-style: normal; color: var(--dim2); font-family: Consolas; font-size: 9.5px; }
+
+/* your deputy in the units panel */
+#units .unit.uc.me { background: linear-gradient(90deg, rgba(242,193,78,.18), #0e1927); border-color: rgba(242,193,78,.55); color: var(--gold); }
+
+/* sergeant quirks */
+.consh { font-size: 9.5px; letter-spacing: 1.3px; font-weight: 800; color: #fca5a5; margin: 8px 0 2px; }
+ul.cons { margin: 0; padding-left: 0; list-style: none; }
+ul.cons li { font-size: 11.5px; color: #f3b4b4; padding: 2px 0 2px 18px; position: relative; }
+ul.cons li::before { content: '😬'; position: absolute; left: 0; font-size: 10px; top: 3px; }
+#log .quip .m { color: #f5d08a; font-style: italic; }
+
+/* profile */
+.pform { max-width: 420px; margin: 0 auto; width: 100%; display: flex; flex-direction: column; gap: 12px; }
+.pform label { display: flex; flex-direction: column; gap: 5px; font-size: 10.5px; font-weight: 800; letter-spacing: 1.2px; color: var(--dim); }
+.pform input { background: #0a1523; border: 1px solid var(--line2); border-radius: 6px; color: var(--text); padding: 10px 12px; font: 600 15px 'Segoe UI'; }
+.pform input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 2px rgba(242,193,78,.2); }
+.pferr { color: var(--p1); font-size: 12px; min-height: 16px; }
+
+/* title */
+#tbtns button small { display: block; font-size: 10px; font-weight: 600; letter-spacing: .5px; opacity: .75; margin-top: 2px; }
+#tbtns .tprof { color: var(--gold); border-color: rgba(242,193,78,.35); }
+
+/* campaign */
+.lvgrid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.card.lv .d { min-height: 54px; }
+.stars { letter-spacing: 1px; }
+.stars i, .bigstars i { font-style: normal; color: #34404f; }
+.stars i.on { color: var(--gold); text-shadow: 0 0 8px rgba(242,193,78,.5); }
+ul.gls li { font-size: 11.5px; }
+.brief { background: linear-gradient(180deg, #161f2c, #0d1521); border: 1px solid rgba(242,193,78,.25); border-left: 3px solid var(--gold); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; }
+.brief .bfrom { font-size: 9.5px; letter-spacing: 1.6px; color: var(--gold); font-weight: 800; margin-bottom: 6px; }
+.brief p { margin: 0; line-height: 1.55; font-size: 13px; }
+.lvend .bigstars { font-size: 46px; letter-spacing: 8px; margin: 6px 0; }
+.lvend .bigstars i.on { color: var(--gold); text-shadow: 0 0 18px rgba(242,193,78,.6); animation: starpop .5s ease-out both; }
+.lvend .bigstars i:nth-child(2) { animation-delay: .25s; } .lvend .bigstars i:nth-child(3) { animation-delay: .5s; }
+@keyframes starpop { from { transform: scale(0) rotate(-40deg); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* decisions */
+.dech h2 { color: var(--gold); }
+.decwho { font: 11px Consolas; color: var(--dim); margin-bottom: 8px; }
+.dectext { font-size: 14px; line-height: 1.55; margin: 0 0 14px; }
+.decch { display: flex; flex-direction: column; gap: 8px; }
+.dbtn { display: flex; gap: 10px; align-items: flex-start; text-align: left; background: #0e1a2a; border: 1px solid var(--line2); border-radius: 8px; padding: 10px 12px; color: var(--text); cursor: pointer; font: 600 13px 'Segoe UI'; transition: background .15s, border-color .15s, transform .15s; }
+.dbtn:hover { background: #142439; border-color: var(--gold); transform: translateX(3px); }
+.dbtn b { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: rgba(242,193,78,.15); color: var(--gold); font-size: 11px; }
+.dbtn span { display: flex; flex-direction: column; gap: 3px; }
+.dbtn em { font-style: normal; color: #fca5a5; font-size: 11px; }
+.dbtn small { font: 10.5px Consolas; color: var(--dim); font-weight: 400; }
+.decfx { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.decfx span { font: 700 12px Consolas; padding: 4px 8px; border-radius: 5px; background: #0e1a2a; border: 1px solid var(--line); }

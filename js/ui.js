@@ -82,7 +82,8 @@
     const now = performance.now();
     if (!force && now - lastList < 220) return;
     lastList = now;
-    renderTop(); renderCalls(); renderUnits();
+    renderTop(); renderCalls(); renderUnits(); renderOCard();
+    if (st.decision && !U.modal && !st.over) U.openDecision();
     U._keep = $('picker') ? $('picker').scrollTop : 0;
     renderDetail(); _fixPick(); renderHint(); renderBoard();
     if (S.logDirty) renderLog();
@@ -195,11 +196,12 @@
   function unitChip(u, call) {
     const t = TYPES[u.type], f = Math.round(u.fat || 0);
     const sups = (u.partner ? '<sup class="pb">2</sup>' : '') + (u.certs || []).map((c) => `<sup>${S.CERTS[c].short}</sup>`).join('');
-    const tip = `${u.cs} · ${t.name}${(u.certs || []).map((c) => ' · ' + S.CERTS[c].name).join('')} — ${U.stateName(u)}${t.standby ? '' : ` · fatigue ${f}%`} · ${S.STMAP[u.st].name}`;
-    return `<div class="unit uc ${stateCls(u)} ${call && call.units.includes(u.id) ? 'sel' : ''}" data-id="${u.id}" title="${tip}"><i style="background:${S.map.TYPE_COL[u.type]}"></i>${u.cs}${sups}${t.standby ? '' : `<em style="--f:${f}%;--fc:${f >= 70 ? 'var(--p1)' : f >= 40 ? 'var(--p2)' : 'var(--green)'}"></em>`}</div>`;
+    const lead = u.ride && S.unitById(u.ride);
+    const tip = `${u.player ? 'YOU · ' + u.long + ' · ' : u.name ? u.name + (u.team ? ' (SED ' + u.team + ')' : '') + ' · ' : ''}${u.cs} · ${t.name}${(u.certs || []).map((c) => ' · ' + S.CERTS[c].name).join('')} — ${U.stateName(u)}${t.standby ? '' : ` · fatigue ${f}%`} · ${S.STMAP[u.st].name}${lead ? ` · riding in ${lead.cs}'s Bearcat` : ''}`;
+    return `<div class="unit uc ${u.player ? 'me' : ''} ${stateCls(u)} ${call && call.units.includes(u.id) ? 'sel' : ''}" data-id="${u.id}" title="${tip}"><i style="background:${S.map.TYPE_COL[u.type]}"></i>${u.cs}${sups}${t.standby ? '' : `<em style="--f:${f}%;--fc:${f >= 70 ? 'var(--p1)' : f >= 40 ? 'var(--p2)' : 'var(--green)'}"></em>`}</div>`;
   }
   const UORD = ['sup', 'patrol', 'motor', 'det', 'spt', 'air', 'seb'];
-  const uSort = (a, b) => (UORD.indexOf(a.type) - UORD.indexOf(b.type)) || a.cs.localeCompare(b.cs, 'en', { numeric: true });
+  const uSort = (a, b) => ((b.player ? 1 : 0) - (a.player ? 1 : 0)) || (UORD.indexOf(a.type) - UORD.indexOf(b.type)) || a.cs.localeCompare(b.cs, 'en', { numeric: true });
   function renderUnits() {
     const st = S.st;
     const call = U.selCall ? S.getCall(U.selCall) : null;
@@ -245,7 +247,7 @@
     const timer = c.state === 'active' ? `On scene ${Math.round((c.scene / c.sceneMax) * 100)}%` : c.state === 'pending' || c.state === 'backup' ? `⏱ ${mmss(c.hold)}` : 'En route';
     const sus = si && c.susKnown ? ` · <b style="color:${si.col}">${si.label}</b>` : '';
     const alert = c.state === 'backup' ? (c.wait === 'assist' ? `Scene requests ${c.want.map((w) => S.CAPS[w].name).join(' or ')}` : '997 · units need backup') : '';
-    const rows = assigned.map((x) => `<div class="pick on"><span class="dot" style="background:${S.map.TYPE_COL[x.type]}"></span><span class="pcs mono">${x.cs}</span><span class="pty">${TYPES[x.type].name}${(x.certs || []).map((c) => ' · ' + S.CERTS[c].short).join('')}</span><span class="peta mono">${x.state === 'enroute' ? mmss(S.eta(x, c.x, c.y)) : U.stateName(x)}</span></div>`).join('');
+    const rows = assigned.map((x) => `<div class="pick on"><span class="dot" style="background:${S.map.TYPE_COL[x.type]}"></span><span class="pcs mono">${x.cs}</span><span class="pty" title="${TYPES[x.type].name}">${x.player ? 'You' : x.name ? esc(x.name) : TYPES[x.type].name}${(x.certs || []).map((c) => ' · ' + S.CERTS[c].short).join('')}</span><span class="peta mono">${x.state === 'enroute' ? mmss(S.eta(x, c.x, c.y)) : U.stateName(x)}</span></div>`).join('');
     const status = assigned.length ? '' : `<div class="cadwait">CAD is looking for free units…${S.st.units.some(S.isAvail) ? '' : ' <b>none available</b>. Hire more deputies in HQ.'}</div>`;
     setHTML(el, `
       <div class="hd"><span class="code" style="color:${S.map.PR_COL[c.pr]}">${c.code}</span><span class="nm">${c.name}</span><span class="tmr mono ${c.state === 'pending' && c.hold < 15 ? 'low' : ''}">${timer}</span><button class="x" data-act="close">✕</button></div>
@@ -269,7 +271,7 @@
       const asg = c ? `<span style="color:${S.map.PR_COL[c.pr]}">${c.code}</span> · ${c.loc}` : u.state === 'stop' ? `Self-initiated · ${u.act ? u.act.place : ''}` : u.state === 'break' ? `Meal break · ${S.STMAP[u.st].name}` : u.state === 'transport' ? `▸ ${S.STMAP[u.st].name} with prisoner` : u.state === 'returning' ? `▸ ${S.STMAP[u.st].name}` : u.state === 'oos' ? 'Out of service' : u.state === 'down' ? '<span style="color:var(--p1)">DEPUTY DOWN</span>' : '';
       const recent = u.lastT !== undefined && st.clock - u.lastT < 2;
       h += `<div class="brow ${recent ? 'live' : ''}" data-uid="${u.id}">
-        <span class="dot" style="background:${S.map.TYPE_COL[u.type]}"></span><b class="mono">${u.cs}</b>
+        <span class="dot" style="background:${S.map.TYPE_COL[u.type]}"></span><b class="mono" title="${u.name ? esc(u.name) : ''}">${u.cs}</b>
         <span class="ust ${stateCls(u)}">${U.stateName(u)}</span><span class="basg">${asg}</span>
         <span class="bmsg">${u.last ? '“' + u.last + '”' : ''}</span></div>`;
     }
@@ -356,6 +358,7 @@
     if (U.hqTab === 'jur') {
       body = '<div class="grid">';
       for (const z of S.ZONES) {
+        if (st.mode === 'campaign' && !st.zones[z.id]) continue;
         const owned = st.zones[z.id];
         const can = st.rank >= z.rank && st.money >= z.cost;
         const stns = S.STATIONS.filter((s) => s.zone === z.id);
@@ -487,7 +490,7 @@
   function presBody(inGame) {
     const m = S.meta;
     let h = `<div class="row2"><span class="coins">🪙 ${m.coins} Challenge Coins</span><span>Earned by retiring a watch, daily challenges, weekly contracts and commendations. Spend them on requisitions for this watch or on permanent perks. Each retirement makes the county ~8% busier.</span></div>`;
-    if (inGame) {
+    if (inGame && S.st.mode !== 'campaign') {
       const st = S.st;
       const can = S.canPrestige();
       h += `<div class="card" style="margin-bottom:14px"><h3><span>Retire This Watch</span><span class="coins">+${S.coinsForRun()} 🪙</span></h3>
@@ -527,14 +530,14 @@
         <div class="sgthead"><div class="av" style="--c:${g.color}"><span>${g.init}</span></div>
           <div><h3 style="margin:0">${g.name}</h3><div class="sgtt" style="color:${g.color}">${g.title}</div></div></div>
         <div class="d">${g.bio}</div>
-        <ul class="perks">${g.perks.map((p) => `<li>${p}</li>`).join('')}</ul>${btn}</div>`;
+        <ul class="perks">${g.perks.map((p) => `<li>${p}</li>`).join('')}</ul>${g.cons ? `<div class="consh">QUIRKS</div><ul class="cons">${g.cons.map((p) => `<li>${p}</li>`).join('')}</ul>` : ''}${btn}</div>`;
     }).join('') + '</div>';
   }
   U.openSergeant = function (zone) {
     U.sgtZone = zone;
     const z = S.ZMAP[zone];
     U.openModal('sgt', `<div class="mhead"><h2>FIELD SERGEANT — ${z.name.toUpperCase()}</h2><span class="sp"></span></div>
-      <div class="mbody"><div class="row2"><span>Every area gets its own Field Sergeant. Their perks apply to <b style="color:var(--text)">units based in ${z.name}</b>, and they patrol it as the area supervisor. <b style="color:var(--gold)">Assignments are locked in</b> until you retire the watch.</span></div>${sgtCards(zone)}</div>`);
+      <div class="mbody"><div class="row2"><span>Every area gets its own Field Sergeant. Their perks apply to <b style="color:var(--text)">units based in ${z.name}</b>, and they patrol it as the area supervisor. <b style="color:var(--gold)">Your choice is locked in</b> ${S.st.mode === 'campaign' ? 'for this Assignment' : 'until you retire the watch'}.</span></div>${sgtCards(zone)}</div>`);
   };
   U.renderSgtChip = function () {
     const el = $('sgtChip');
@@ -589,6 +592,10 @@
   U.helpHtml = function () {
     return `<div class="mbody help">
       <h4>YOUR JOB</h4><p>You are the dispatcher at the LSSD Sheriff's Communications Center. 911 calls appear in <b>INCIDENTS</b> and on the map. CAD dispatches units automatically; your job is to run the department so it has the right units in the right places. Keep <b>Public Trust</b> above zero. If it hits zero, you're relieved of duty.</p>
+      <h4>CAMPAIGN</h4><p>Six <b>Assignments</b>, one area and one station each: Davis, Vespucci Beach, East Vinewood, Great Chaparral, Sandy Shores and Paleto Bay. Each lasts a few days with its own budget. Finish it for ★, end with enough public trust for ★★, and keep failed calls and crime low for ★★★. One star unlocks the next Assignment; finishing all six unlocks the whole-county <b>Sandbox</b>. Stars earn Challenge Coins the first time.</p>
+      <h4>YOUR DEPUTY</h4><p>You are on the map too: the gold car with a star is your own deputy, under your name and badge number. The CAD sends you to calls like anyone else. Every so often, when you arrive on scene, <b>the decision is yours</b>. What you choose can earn or cost money, move public trust and crime, change the odds on that call, and lift or sink <b>station morale</b>. High morale means better success and deputies who tire more slowly.</p>
+      <h4>SERGEANTS' QUIRKS</h4><p>Every Field Sergeant has perks <b>and quirks</b>: small, very human downsides (and their radio chatter). Pick the sergeant whose quirks you can live with.</p>
+      <h4>SEB BEARCATS</h4><p>SEB operators ride out together in a Bearcat, up to 4 per vehicle, with an Arson/Explosives tech aboard when one is free. Every extra operator in the Bearcat raises the chance of success; a full crew of 4 adds a further bonus.</p>
       <h4>DISPATCHING</h4><p>Dispatch is automatic. The CAD sends the closest qualified units to every call, picks specialists, answers backup requests and pulls units off lower-priority calls for emergencies. Click a call to see who is responding and the chance of success. If calls keep failing or waiting, you need more units, better upgrades or more stations.</p>
       <h4>TEAMWORK</h4><p>Calls are fewer but bigger. Every extra unit on scene raises the odds (up to four extras) and clears the scene faster, so CAD sends support units when it can. A well-staffed station wins calls; a thin one loses them.</p>
       <h4>CRIME &amp; CRIME WAVES</h4><p>Each area has a <b>crime level</b>, shown on the map. It rises when calls fail or time out and on its own over time, and falls with solved calls and deputies out on patrol. High crime brings more calls and more emergencies. Every so often a <b>crime wave</b> (gang war, burglary spree, street racing, unrest) hits one area for a few hours. Public trust above 80% slowly slips back unless you keep earning it.</p>
@@ -645,7 +652,162 @@
       <div class="btnrow"><button class="btn go" data-act="mclose">START DAY ${r.day + 1}</button></div></div>`);
   };
 
+  U.STICKY = new Set(['over', 'sgt', 'decision', 'level', 'brief', 'profile']);
+
+  // ---------- Your deputy card, morale and Assignment goals ----------
+  function renderOCard() {
+    const el = $('ocard'), st = S.st;
+    if (!el) return;
+    const me = S.playerUnit(), p = S.meta.profile;
+    const mor = Math.round(st.morale ?? 60), mcol = mor >= 70 ? 'var(--green)' : mor >= 45 ? 'var(--p2)' : 'var(--p1)';
+    let h = '';
+    if (me && p) h += `<div class="me" data-act="findMe" title="Show your deputy on the map"><div class="meav"><span>★</span></div><div class="mei"><div class="men">Dep. ${esc(p.name)}</div><div class="mes">#${esc(p.badge)} · <b class="${stateCls(me)}">${U.stateName(me)}</b></div></div></div>`;
+    h += `<div class="mor" title="Station morale: high morale means better success and slower fatigue. Your decisions on scene move it."><span>MORALE</span><div class="bar"><i style="width:${mor}%;background:${mcol}"></i></div><b style="color:${mcol}">${mor}</b></div>`;
+    const pr = S.levelProgress();
+    if (pr) {
+      const L = pr.L, g = L.goals;
+      const line = (ok, txt) => `<div class="gl ${ok ? 'ok' : ''}"><i>${ok ? '★' : '☆'}</i><span>${txt}</span></div>`;
+      h += `<div class="asg"><div class="ah"><span>ASSIGNMENT ${L.id} · ${L.name.toUpperCase()}</span><span>DAY ${Math.min(st.day, L.days)}/${L.days}</span></div>
+        ${line(true, `Finish all ${L.days} days`)}
+        ${line(pr.s2, `Trust ≥ ${g.trust}% <em>(${Math.round(pr.trust)}%)</em>`)}
+        ${line(pr.s3, `Fail ≤ ${Math.round(g.fail * 100)}%, crime ≤ ${g.crime}% <em>(${Math.round(pr.fail * 100)}% · ${Math.round(pr.crime)}%)</em>`)}</div>`;
+    }
+    setHTML(el, h);
+  }
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  U.esc = esc;
+
+  // ---------- Profile: your name and badge ----------
+  U.openProfile = function (then) {
+    const p = S.meta.profile || { name: '', badge: '' };
+    const first = !S.meta.profile;
+    U.openModal('profile', `<div class="mhead"><h2>${first ? 'WELCOME TO THE SCC' : 'YOUR DEPUTY'}</h2><span class="sp"></span>${first ? '' : '<button class="mclose" id="pfX">✕</button>'}</div>
+      <div class="mbody pform"><p style="color:var(--dim)">${first ? 'Before your first watch, Sheriff Grant Mendez needs your details. You\'ll be on the map as your own deputy, and on some calls the decision will be yours.' : 'Change the name and badge number of your deputy.'}</p>
+        <label>Name<input id="pfName" maxlength="24" placeholder="e.g. Alex Carter" value="${esc(p.name)}" autocomplete="off"></label>
+        <label>Badge number<input id="pfBadge" maxlength="5" inputmode="numeric" placeholder="e.g. 4127" value="${esc(p.badge)}" autocomplete="off"></label>
+        <div class="pferr" id="pfErr"></div>
+        <div class="btnrow"><button class="btn go" id="pfOk">${first ? 'REPORT FOR DUTY' : 'SAVE'}</button></div></div>`);
+    const ok = () => {
+      const name = $('pfName').value.trim().replace(/\s+/g, ' '), badge = $('pfBadge').value.trim();
+      if (name.length < 2) { $('pfErr').textContent = 'Enter a name (at least 2 letters).'; return; }
+      if (!/^\d{1,5}$/.test(badge)) { $('pfErr').textContent = 'Badge number: 1 to 5 digits.'; return; }
+      S.meta.profile = { name, badge }; S.saveMeta();
+      const me = S.playerUnit();
+      if (me) { me.cs = badge; me.long = `Deputy ${name} · #${badge} (you)`; }
+      U.closeModal(false);
+      if (S.st && !S.st.over && $('app') && !$('app').classList.contains('hidden')) U.speed = U.lastSpeed || 1;
+      if (then) then();
+    };
+    $('pfOk').onclick = ok;
+    if ($('pfX')) $('pfX').onclick = () => U.closeModal();
+    $('pfName').onkeydown = $('pfBadge').onkeydown = (e) => { if (e.key === 'Enter') ok(); };
+    setTimeout(() => $('pfName').focus(), 50);
+  };
+
+  // ---------- Campaign ----------
+  const starsHtml = (n, of) => Array.from({ length: of || 3 }, (_, i) => `<i class="${i < n ? 'on' : ''}">★</i>`).join('');
+  U.openCampaign = function () {
+    const camp = S.meta.camp || { stars: {} };
+    const total = S.LEVELS.reduce((a, L) => a + (camp.stars[L.id] || 0), 0);
+    let h = `<div class="mhead"><h2>CAMPAIGN · ASSIGNMENTS</h2><span class="sp"></span><span class="coins">${total} / ${S.LEVELS.length * 3} ★</span><button class="mclose" data-act="mclose">✕</button></div><div class="mbody"><div class="grid lvgrid">`;
+    S.LEVELS.forEach((L, i) => {
+      const open = S.levelUnlocked(i), st = camp.stars[L.id] || 0;
+      h += `<div class="card lv ${open ? '' : 'locked'} ${st ? 'owned' : ''}"><h3><span>${L.id}. ${L.name}</span><span class="stars">${starsHtml(st)}</span></h3>
+        <div class="meta"><span>${S.ZMAP[L.zone].name}</span><span>${L.days} days · ${money(L.money)}</span></div>
+        <div class="d">${open ? L.brief : 'Earn at least one star on the previous Assignment to unlock.'}</div>
+        ${open ? `<ul class="perks gls"><li>★ Finish all ${L.days} days</li><li>★★ End with trust ≥ ${L.goals.trust}%</li><li>★★★ Fail ≤ ${Math.round(L.goals.fail * 100)}% and crime ≤ ${L.goals.crime}%</li></ul>
+        <button class="buy" data-lv="${i}">${st ? 'REPLAY' : 'START'} ASSIGNMENT ${L.id}</button>` : '<button class="buy" disabled>LOCKED</button>'}</div>`;
+    });
+    const sbOpen = S.campaignDone();
+    h += `<div class="card lv ${sbOpen ? '' : 'locked'}"><h3><span>Sandbox · Whole County</span><span class="stars">∞</span></h3><div class="d">${sbOpen ? 'The whole county, every area and station, no time limit. Build the department your way.' : 'Finish all six Assignments to unlock the whole-county Sandbox.'}</div>
+      <button class="buy" id="sbBtn" ${sbOpen ? '' : 'disabled'}>${sbOpen ? 'START SANDBOX' : 'LOCKED'}</button></div>`;
+    h += '</div></div>';
+    U.openModal('title', h);
+    const startIt = (fn) => {
+      if (S.hasSave()) {
+        U.openModal('title', `<div class="mbody center" style="padding:30px"><div class="big" style="font-size:20px">Replace your current watch?</div><p style="color:var(--dim)">You have a watch in progress. Starting this one overwrites it. Stars, Challenge Coins and perks are kept.</p>
+          <div class="btnrow" style="max-width:360px;margin:16px auto 0"><button class="btn go" id="cfYes">START</button><button class="btn" id="cfNo">BACK</button></div></div>`);
+        $('cfYes').onclick = () => { U.closeModal(false); fn(); };
+        $('cfNo').onclick = () => U.openCampaign();
+      } else { U.closeModal(false); fn(); }
+    };
+    document.querySelectorAll('#mbox [data-lv]').forEach((b) => (b.onclick = () => startIt(() => S.main.startLevel(+b.dataset.lv))));
+    if (sbOpen) $('sbBtn').onclick = () => startIt(() => S.main.start(true));
+  };
+  U.openBrief = function () {
+    const L = S.level(); if (!L) return;
+    U.openModal('brief', `<div class="mhead"><h2>ASSIGNMENT ${L.id} · ${L.name.toUpperCase()}</h2><span class="sp"></span></div>
+      <div class="mbody"><div class="brief"><div class="bfrom">FROM THE OFFICE OF SHERIFF GRANT MENDEZ</div><p>${S.meta.profile ? `Deputy ${esc(S.meta.profile.name)}, ` : ''}${L.brief}</p></div>
+        <div class="row2"><span>Station: <b style="color:var(--gold)">${S.STMAP[L.station].name}</b> · ${L.days} days · starting budget ${money(S.st.money)} · ${S.st.units.length} units</span></div>
+        <ul class="perks gls"><li>★ Finish all ${L.days} days without losing the public (trust above 0)</li><li>★★ End with public trust ≥ ${L.goals.trust}%</li><li>★★★ Fail or miss ≤ ${Math.round(L.goals.fail * 100)}% of calls and keep crime ≤ ${L.goals.crime}%</li></ul>
+        <p style="color:var(--dim)">Pick a Field Sergeant for the area next. Buy units and upgrades in HQ (H); the CAD does the dispatching. Watch for decisions when your own deputy is on scene.</p>
+        <div class="btnrow"><button class="btn go" data-act="brief">BEGIN ASSIGNMENT</button></div></div>`);
+  };
+  U.levelEnd = function (r) {
+    const L = r.L, next = S.LEVELS[r.level + 1];
+    const quip = r.stars === 3 ? 'Flawless. Sheriff Mendez framed your CAD printout.' : r.stars === 2 ? 'Strong work. The Board of Supervisors is impressed.' : 'You held it together. Barely. Sheriff Mendez expects more next time.';
+    U.openModal('level', `<div class="mbody center lvend">
+      <div class="big" style="color:var(--gold);letter-spacing:3px">ASSIGNMENT ${L.id} COMPLETE</div>
+      <div class="bigstars">${starsHtml(r.stars)}</div>
+      <p>${quip}</p>
+      <table class="rec" style="max-width:420px;margin:10px auto">
+        <tr><td>Calls handled</td><td>${r.handled}</td></tr>
+        <tr><td>Public trust</td><td style="color:${r.trust >= L.goals.trust ? 'var(--green)' : 'var(--p1)'}">${Math.round(r.trust)}% (goal ${L.goals.trust}%)</td></tr>
+        <tr><td>Failed or missed</td><td style="color:${r.fail <= L.goals.fail ? 'var(--green)' : 'var(--p1)'}">${Math.round(r.fail * 100)}% (goal ≤ ${Math.round(L.goals.fail * 100)}%)</td></tr>
+        <tr><td>Crime in ${S.ZMAP[L.zone].name}</td><td style="color:${r.crime <= L.goals.crime ? 'var(--green)' : 'var(--p1)'}">${Math.round(r.crime)}% (goal ≤ ${L.goals.crime}%)</td></tr>
+        <tr><td>Decisions you made on scene</td><td>${r.decisions}</td></tr>
+      </table>
+      <p class="coins">+${r.coins} 🪙 Challenge Coins${r.stars > r.prev ? ` · new best: ${r.stars} ★` : ''}</p>
+      <div class="btnrow" style="max-width:520px;margin:16px auto 0">
+        ${next ? `<button class="btn go" data-act="nextLevel" data-id="${r.level + 1}">NEXT: ${next.name.toUpperCase()}</button>` : '<button class="btn go" data-act="campaign">CAMPAIGN COMPLETE · SANDBOX UNLOCKED</button>'}
+        <button class="btn" data-act="retryLevel" data-id="${r.level}">REPLAY FOR STARS</button><button class="btn" data-act="campaign">ASSIGNMENTS</button></div></div>`);
+  };
+
+  // ---------- Decisions on scene ----------
+  U.openDecision = function () {
+    const d = S.currentDecision(), st = S.st;
+    if (!d) return;
+    const c = S.getCall(st.decision.cid), me = S.playerUnit();
+    const fxTxt = (fx) => {
+      const t = [];
+      if (fx.money) t.push(`${fx.money > 0 ? '+' : ''}${money(fx.money)}`);
+      if (fx.trust) t.push(`trust ${fx.trust > 0 ? '+' : ''}${fx.trust}`);
+      if (fx.morale) t.push(`morale ${fx.morale > 0 ? '+' : ''}${fx.morale}`);
+      if (fx.succ) t.push(`${fx.succ > 0 ? 'better' : 'worse'} odds on this call`);
+      return t.join(' · ');
+    };
+    U.openModal('decision', `<div class="mhead dech"><h2>📻 YOUR CALL · ${esc(d.title.toUpperCase())}</h2><span class="sp"></span></div>
+      <div class="mbody"><div class="decwho">${me ? `Dep. ${esc(S.meta.profile ? S.meta.profile.name : me.cs)} (#${esc(me.cs)})` : 'Your deputy'} · on scene${c ? ` · <span style="color:${S.map.PR_COL[c.pr]}">${c.code}</span> ${c.name} · ${c.loc}` : ''}</div>
+      <p class="dectext">${d.text}</p>
+      <div class="decch">${d.choices.map((ch, i) => `<button class="dbtn" data-act="decide" data-id="${i}"><b>${String.fromCharCode(65 + i)}</b><span>${ch.t}${ch.alt ? '<em> · risky</em>' : ''}<small>${fxTxt(ch.fx)}</small></span></button>`).join('')}</div></div>`);
+    $('mbox').querySelectorAll('.dbtn').forEach((b) => (b.onclick = () => { const r = S.decide(+b.dataset.id); if (r) U.decisionResult(r); }));
+    S.audio.play('radio');
+  };
+  U.decisionResult = function (r) {
+    const fx = r.fx, bits = [];
+    if (fx.money) bits.push(`<span style="color:${fx.money > 0 ? 'var(--green)' : 'var(--p1)'}">${fx.money > 0 ? '+' : ''}${money(fx.money)}</span>`);
+    if (fx.trust) bits.push(`<span style="color:${fx.trust > 0 ? 'var(--green)' : 'var(--p1)'}">Trust ${fx.trust > 0 ? '+' : ''}${fx.trust}</span>`);
+    if (fx.morale) bits.push(`<span style="color:${fx.morale > 0 ? 'var(--green)' : 'var(--p1)'}">Morale ${fx.morale > 0 ? '+' : ''}${fx.morale}</span>`);
+    if (fx.crime) bits.push(`<span style="color:${fx.crime < 0 ? 'var(--green)' : 'var(--p1)'}">Crime ${fx.crime > 0 ? '+' : ''}${fx.crime}</span>`);
+    if (fx.succ) bits.push(`<span style="color:${fx.succ > 0 ? 'var(--green)' : 'var(--p1)'}">${fx.succ > 0 ? '+' : ''}${Math.round(fx.succ * 100)}% on this call</span>`);
+    if (fx.hurt) bits.push('<span style="color:var(--p1)">You\'re 10-7 for a while</span>');
+    $('mbox').innerHTML = `<div class="mhead dech"><h2>${r.alt ? '🎲 THAT DIDN\'T GO AS PLANNED' : '✔ DECISION MADE'}</h2><span class="sp"></span></div>
+      <div class="mbody"><p class="dectext">${r.out}</p><div class="decfx">${bits.join('') || '<span style="color:var(--dim)">No lasting effect.</span>'}</div>
+      <div class="btnrow"><button class="btn go" id="decOk">BACK TO WORK</button></div></div>`;
+    S.audio.play(r.alt ? 'bad' : 'good');
+    $('decOk').onclick = () => U.closeModal();
+  };
+
   U.gameOver = function () {
+    if (S.st.mode === 'campaign') {
+      const L = S.level();
+      U.openModal('over', `<div class="mbody center" style="padding:40px">
+        <div class="big" style="color:var(--p1);letter-spacing:4px">ASSIGNMENT FAILED</div>
+        <p style="color:var(--dim)">Public trust in ${S.ZMAP[L.zone].name} collapsed on day ${S.st.day}. Sheriff Grant Mendez has pulled you off the ${L.name} assignment.</p>
+        <p>You handled <b>${S.st.stats.handled}</b> calls.</p>
+        <div class="btnrow" style="max-width:420px;margin:20px auto 0"><button class="btn go" data-act="retryLevel" data-id="${S.st.level}">TRY AGAIN</button><button class="btn" data-act="campaign">ASSIGNMENTS</button></div></div>`);
+      return;
+    }
     const coins = Math.floor(S.coinsForRun() * 0.5);
     U.openModal('over', `<div class="mbody center" style="padding:40px">
       <div class="big" style="color:var(--p1);letter-spacing:4px">RELIEVED OF DUTY</div>
@@ -705,14 +867,21 @@
       case 'help': U.openHelp(); break;
       case 'saveQuit': S.save(); U.closeModal(false); S.main.toTitle(); break;
       case 'overNew': S.prestige(true); U.closeModal(false); S.main.start(true); break;
-      case 'toTitle': S.prestige(true); U.closeModal(false); S.main.toTitle(); break;
+      case 'toTitle': if (st && st.mode !== 'campaign' && !st.levelDone) S.prestige(true); else S.clearSave(); U.closeModal(false); S.main.toTitle(); break;
+      case 'retryLevel': U.closeModal(false); S.main.startLevel(+id); break;
+      case 'nextLevel': U.closeModal(false); S.main.startLevel(+id); break;
+      case 'campaign': U.closeModal(false); S.main.toTitle(); U.openCampaign(); break;
+      case 'brief': U.closeModal(); if (S.sgtPending()) U.openSergeant(S.sgtPending()); break;
+      case 'decide': { const r = S.decide(+id); if (r) U.decisionResult(r); break; }
+      case 'findMe': { const me = S.playerUnit(); if (me) { S.map.focus(me.x, me.y, Math.max(S.map.cam.z, 2.4)); if (me.call) U.selectCall(me.call); } break; }
+      case 'profile': U.openProfile(); break;
     }
     if (hq && U.modal === 'hq') renderHQ();
   }
 
   U.init = function () {
     // Live panels redraw often, so they act on pointer-down (a redraw between press and release would swallow a click).
-    const LIVE = ['detail', 'calls', 'units', 'board'];
+    const LIVE = ['detail', 'calls', 'units', 'board', 'ocard'];
     document.addEventListener('click', (e) => { if (LIVE.some((id) => $(id).contains(e.target))) return; onClick(e); });
     document.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || !LIVE.some((id) => $(id).contains(e.target))) return;
@@ -738,7 +907,7 @@
     $('fitBtn').onclick = () => S.map.fitOwned();
     $('zinBtn').onclick = () => S.map.focus(S.map.cam.x, S.map.cam.y, Math.min(7, S.map.cam.z * 1.4));
     $('zoutBtn').onclick = () => S.map.focus(S.map.cam.x, S.map.cam.y, Math.max(0.45, S.map.cam.z / 1.4));
-    $('modal').addEventListener('mousedown', (e) => { if (e.target.id === 'modal' && U.modal !== 'over' && U.modal !== 'day' && U.modal !== 'sgt') U.closeModal(); });
+    $('modal').addEventListener('mousedown', (e) => { if (e.target.id === 'modal' && !U.STICKY.has(U.modal) && U.modal !== 'day') U.closeModal(); });
     const v = localStorage.getItem('scc_vol'); if (v !== null) S.audio.setVol(+v);
     U.dayReports = localStorage.getItem('scc_dayrep') !== '0';
 
@@ -747,7 +916,7 @@
       if (e.target.tagName === 'INPUT') return;
       const k = e.key.toLowerCase();
       if (U.modal) {
-        if (k === 'escape' && U.modal !== 'over' && U.modal !== 'sgt') U.closeModal();
+        if (k === 'escape' && !U.STICKY.has(U.modal)) U.closeModal();
         if (k === 'h' && U.modal === 'hq') U.closeModal();
         if (k === 'g' && U.modal === 'goals') U.closeModal();
         return;
