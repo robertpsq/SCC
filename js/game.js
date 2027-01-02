@@ -116,9 +116,32 @@
   S.addPlayer = function (sid) {
     const p = S.meta && S.meta.profile;
     if (!p || !STMAP[sid]) return null;
-    const u = S.addUnit('patrol', sid, true);
-    u.player = true; delete u.name; delete u.team; u.cs = String(p.badge); u.long = `Deputy ${p.name} · #${p.badge} (you)`;
+    const type = S.playerType();
+    const u = S.addUnit(type, type === 'seb' && S.st.stations.nmtc ? 'nmtc' : sid, true);
+    u.player = true; u.home = sid; delete u.name; delete u.team; S.playerLabel(u);
     return u;
+  };
+  S.playerType = () => { const a = S.meta && S.meta.profile && S.meta.profile.assign; return S.ASSIGNMENTS.some((x) => x.id === a) ? a : 'patrol'; };
+  S.assignName = (id) => (S.ASSIGNMENTS.find((x) => x.id === id) || S.ASSIGNMENTS[0]).name;
+  S.playerLabel = function (u) {
+    const p = S.meta && S.meta.profile;
+    u.long = `Deputy ${p ? p.name : ''} · ${u.cs} (you)`;
+  };
+  // move your deputy to a new assignment mid-watch (only while free)
+  S.reassignPlayer = function () {
+    const u = S.playerUnit(), type = S.playerType();
+    if (!u) return true;
+    if (u.type === type) { S.playerLabel(u); return true; }
+    if (!S.isAvail(u) && !(TYPES[u.type].standby && u.state !== 'enroute' && u.state !== 'onscene')) return false;
+    if (!u.home || !STMAP[u.home] || !S.st.stations[u.home]) u.home = Object.keys(S.st.stations).find((k) => STMAP[k] && !STMAP[k].team) || u.st;
+    u.type = type; delete u.certs;
+    u.st = type === 'seb' && S.st.stations.nmtc ? 'nmtc' : u.home;
+    if (u.state === 'stop') u.act = null;
+    u.state = 'returning'; u.call = null; u.route = null; u.pt = null;
+    u.cs = '?' + u.id; [u.cs] = nextCallsign(type, u.st); S.playerLabel(u);
+    S.log(u.cs, `${u.long.replace(' (you)', '')} reassigned to ${S.assignName(type)}. 10-8.`, 'sys');
+    S.emit('buy');
+    return true;
   };
   S.playerUnit = () => (S.st ? S.st.units.find((u) => u.player) : null);
   S.resetDayStats = function (s) {
@@ -181,6 +204,8 @@
     }
     // units that fell back to a generic callsign (e.g. "sup9") get a proper one
     for (const u of st.units) if (/^[a-z]+\d+$/.test(u.cs)) { u.cs = '?' + u.id; [u.cs, u.long] = nextCallsign(u.type, u.st); }
+    // your deputy used to carry a badge number as callsign: give the car a real one (once)
+    for (const u of st.units) if (u.player && !u.home) { u.home = STMAP[u.st] && !STMAP[u.st].team ? u.st : home; u.cs = '?' + u.id; [u.cs] = nextCallsign(u.type, u.st); S.playerLabel(u); }
     for (const c of st.calls) if (c.units) c.units = c.units.filter((id) => st.units.some((u) => u.id === id));
     if (!st.units.length) S.addUnit.call(null, 'patrol', 'davis', true);
     st.nid = Math.max(st.nid || 1, ...st.units.map((u) => u.id + 1), ...st.calls.map((c) => c.id + 1));

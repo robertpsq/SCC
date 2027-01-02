@@ -224,6 +224,13 @@ SCC.CERTS = {
   bomb: { name: 'Arson/Explosives (AED)', short: 'AED', base: 'seb', upkeep: 30, max: 2, desc: 'An SEB operator trained as a bomb tech (max 2 county-wide). Stays on the county-wide SEB team but can also handle suspicious packages, IEDs and arson calls.' },
 };
 SCC.UNIT_ORDER = ['patrol','motor','k9','met','det','air','spt','sar','seb','bomb'];
+// What your own deputy can be assigned to. Your car becomes that unit type and gets its callsign.
+SCC.ASSIGNMENTS = [
+  { id: 'patrol', name: 'Station Patrol', icon: '🚓', desc: 'A patrol cruiser at your station. Answers most calls.' },
+  { id: 'k9', name: 'K-9', icon: '🐕', desc: 'A K-9 handler. Runners, narcotics and searches.' },
+  { id: 'det', name: 'Detective', icon: '🕵', desc: 'An unmarked car. Investigations, homicides and cold cases.' },
+  { id: 'seb', name: 'SEB', icon: '🛡', desc: 'Special Enforcement Bureau. On standby for tactical calls only.' },
+];
 
 SCC.RANKS = [
   { name: 'Dispatcher Trainee', xp: 0 },

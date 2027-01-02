@@ -118,7 +118,7 @@
     b.innerHTML = (has ? `<button class="go" id="tCont">CONTINUE<small>${curTxt}</small></button>` : '') +
       `<button class="${has ? '' : 'go'}" id="tCamp">CAMPAIGN</button>` +
       `<button id="tCoins">CHALLENGE COINS · ${S.meta.coins} 🪙</button><button id="tHelp">HOW TO PLAY</button>` +
-      (p ? `<button id="tProf" class="tprof">★ Dep. ${U.esc(p.name)} · #${U.esc(p.badge)}</button>` : '');
+      (p ? `<button id="tProf" class="tprof">★ Dep. ${U.esc(p.name)} · ${U.esc(S.assignName(S.playerType()))}</button>` : '');
     const needProfile = (fn) => { S.audio.unlock(); if (!S.meta.profile) U.openProfile(() => { M.toTitle(); fn(); }); else fn(); };
     if (has) $('tCont').onclick = () => needProfile(() => M.start(false));
     $('tCamp').onclick = () => needProfile(() => U.openCampaign());

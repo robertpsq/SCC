@@ -593,7 +593,7 @@
     return `<div class="mbody help">
       <h4>YOUR JOB</h4><p>You are the dispatcher at the LSSD Sheriff's Communications Center. 911 calls appear in <b>INCIDENTS</b> and on the map. CAD dispatches units automatically; your job is to run the department so it has the right units in the right places. Keep <b>Public Trust</b> above zero. If it hits zero, you're relieved of duty.</p>
       <h4>CAMPAIGN</h4><p>Six <b>Assignments</b>, one area and one station each: Davis, Vespucci Beach, East Vinewood, Great Chaparral, Sandy Shores and Paleto Bay. Each lasts a few days with its own budget. Finish it for ★, end with enough public trust for ★★, and keep failed calls and crime low for ★★★. One star unlocks the next Assignment; finishing all six unlocks the whole-county <b>Sandbox</b>. Stars earn Challenge Coins the first time.</p>
-      <h4>YOUR DEPUTY</h4><p>You are on the map too: the gold car with a star is your own deputy, under your name and badge number. The CAD sends you to calls like anyone else. Every so often, when you arrive on scene, <b>the decision is yours</b>. What you choose can earn or cost money, move public trust and crime, change the odds on that call, and lift or sink <b>station morale</b>. High morale means better success and deputies who tire more slowly.</p>
+      <h4>YOUR DEPUTY</h4><p>You are on the map too: the gold car with a star is your own deputy, under your name, in the car of the assignment you picked (Station Patrol, K-9, Detective or SEB). The CAD sends you to calls like anyone else. Every so often, when you arrive on scene, <b>the decision is yours</b>. What you choose can earn or cost money, move public trust and crime, change the odds on that call, and lift or sink <b>station morale</b>. High morale means better success and deputies who tire more slowly.</p>
       <h4>SERGEANTS' QUIRKS</h4><p>Every Field Sergeant has perks <b>and quirks</b>: small, very human downsides (and their radio chatter). Pick the sergeant whose quirks you can live with.</p>
       <h4>SEB BEARCATS</h4><p>SEB operators ride out together in a Bearcat, up to 4 per vehicle, with an Arson/Explosives tech aboard when one is free. Every extra operator in the Bearcat raises the chance of success; a full crew of 4 adds a further bonus.</p>
       <h4>DISPATCHING</h4><p>Dispatch is automatic. The CAD sends the closest qualified units to every call, picks specialists, answers backup requests and pulls units off lower-priority calls for emergencies. Click a call to see who is responding and the chance of success. If calls keep failing or waiting, you need more units, better upgrades or more stations.</p>
@@ -661,7 +661,7 @@
     const me = S.playerUnit(), p = S.meta.profile;
     const mor = Math.round(st.morale ?? 60), mcol = mor >= 70 ? 'var(--green)' : mor >= 45 ? 'var(--p2)' : 'var(--p1)';
     let h = '';
-    if (me && p) h += `<div class="me" data-act="findMe" title="Show your deputy on the map"><div class="meav"><span>★</span></div><div class="mei"><div class="men">Dep. ${esc(p.name)}</div><div class="mes">#${esc(p.badge)} · <b class="${stateCls(me)}">${U.stateName(me)}</b></div></div></div>`;
+    if (me && p) h += `<div class="me" data-act="findMe" title="Show your deputy on the map"><div class="meav"><span>★</span></div><div class="mei"><div class="men">Dep. ${esc(p.name)}</div><div class="mes">${esc(me.cs)} · ${esc(S.assignName(me.type))} · <b class="${stateCls(me)}">${U.stateName(me)}</b></div></div></div>`;
     h += `<div class="mor" title="Station morale: high morale means better success and slower fatigue. Your decisions on scene move it."><span>MORALE</span><div class="bar"><i style="width:${mor}%;background:${mcol}"></i></div><b style="color:${mcol}">${mor}</b></div>`;
     const pr = S.levelProgress();
     if (pr) {
@@ -677,30 +677,37 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   U.esc = esc;
 
-  // ---------- Profile: your name and badge ----------
+  // ---------- Profile: your name and assignment ----------
   U.openProfile = function (then) {
-    const p = S.meta.profile || { name: '', badge: '' };
+    const p = S.meta.profile || { name: '' };
     const first = !S.meta.profile;
+    let assign = first ? 'patrol' : S.playerType();
+    const cards = S.ASSIGNMENTS.map((a) => `<button type="button" class="pfa ${a.id === assign ? 'on' : ''}" data-a="${a.id}"><span class="pfai">${a.icon}</span><b>${a.name}</b><small>${a.desc}</small></button>`).join('');
     U.openModal('profile', `<div class="mhead"><h2>${first ? 'WELCOME TO THE SCC' : 'YOUR DEPUTY'}</h2><span class="sp"></span>${first ? '' : '<button class="mclose" id="pfX">✕</button>'}</div>
-      <div class="mbody pform"><p style="color:var(--dim)">${first ? 'Before your first watch, Sheriff Grant Mendez needs your details. You\'ll be on the map as your own deputy, and on some calls the decision will be yours.' : 'Change the name and badge number of your deputy.'}</p>
+      <div class="mbody pform"><p style="color:var(--dim)">${first ? 'Before your first watch, Sheriff Grant Mendez needs your details. You\'ll be on the map as your own deputy, and on some calls the decision will be yours.' : 'Change the name and assignment of your deputy.'}</p>
         <label>Name<input id="pfName" maxlength="24" placeholder="e.g. Alex Carter" value="${esc(p.name)}" autocomplete="off"></label>
-        <label>Badge number<input id="pfBadge" maxlength="5" inputmode="numeric" placeholder="e.g. 4127" value="${esc(p.badge)}" autocomplete="off"></label>
+        <label>Assignment</label><div class="pfas" id="pfAs">${cards}</div>
         <div class="pferr" id="pfErr"></div>
         <div class="btnrow"><button class="btn go" id="pfOk">${first ? 'REPORT FOR DUTY' : 'SAVE'}</button></div></div>`);
+    $('pfAs').onclick = (e) => {
+      const b = e.target.closest('.pfa'); if (!b) return;
+      assign = b.dataset.a;
+      for (const x of $('pfAs').children) x.classList.toggle('on', x === b);
+    };
     const ok = () => {
-      const name = $('pfName').value.trim().replace(/\s+/g, ' '), badge = $('pfBadge').value.trim();
+      const name = $('pfName').value.trim().replace(/\s+/g, ' ');
       if (name.length < 2) { $('pfErr').textContent = 'Enter a name (at least 2 letters).'; return; }
-      if (!/^\d{1,5}$/.test(badge)) { $('pfErr').textContent = 'Badge number: 1 to 5 digits.'; return; }
-      S.meta.profile = { name, badge }; S.saveMeta();
-      const me = S.playerUnit();
-      if (me) { me.cs = badge; me.long = `Deputy ${name} · #${badge} (you)`; }
+      const prev = S.meta.profile;
+      S.meta.profile = { name, assign };
+      if (S.st && !S.reassignPlayer()) { S.meta.profile = prev; $('pfErr').textContent = 'Your deputy is busy on a call. Change assignment once they clear.'; return; }
+      S.saveMeta();
       U.closeModal(false);
       if (S.st && !S.st.over && $('app') && !$('app').classList.contains('hidden')) U.speed = U.lastSpeed || 1;
       if (then) then();
     };
     $('pfOk').onclick = ok;
     if ($('pfX')) $('pfX').onclick = () => U.closeModal();
-    $('pfName').onkeydown = $('pfBadge').onkeydown = (e) => { if (e.key === 'Enter') ok(); };
+    $('pfName').onkeydown = (e) => { if (e.key === 'Enter') ok(); };
     setTimeout(() => $('pfName').focus(), 50);
   };
 
